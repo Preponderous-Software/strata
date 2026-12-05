@@ -222,6 +222,15 @@ endif()
 # Optional engine modules live under modules/<name>/ with their own
 # CMakeLists.txt, are off by default, and link against strata_static. Jobs
 # that do not enable a module never fetch or build its dependencies.
+# The save container module (modules/blobsave) has no dependencies and no GL:
+# the small games' binary save format (magic, version, length, payload,
+# SHA-256), bounds-checked field readers and writers, and the save slot with
+# its previous save. modules/save uses its SHA-256, so USD builds need it too.
+option(STRATA_WITH_BLOBSAVE "Build the save container module (modules/blobsave)" ON)
+if(STRATA_WITH_BLOBSAVE OR STRATA_WITH_USD)
+    add_subdirectory(modules/blobsave)
+endif()
+
 option(STRATA_WITH_USD "Build the OpenUSD scene/save modules (modules/usd, modules/save)" OFF)
 if(STRATA_WITH_USD)
     foreach(module usd save)

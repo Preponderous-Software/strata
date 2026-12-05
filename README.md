@@ -181,6 +181,12 @@ diffusion and decay, a fixed-step clock, a state fingerprint and seeded
 value noise with fbm. See
 [modules/sim/README.md](modules/sim/README.md).
 
+`modules/blobsave` (`strata::blobsave`, C++ only, built by default) is the
+small games' binary save container: magic, version, length, payload and
+SHA-256, checked before a byte is read, with an atomic save slot that keeps
+the previous save. It has no dependencies, and a game can build it without
+the renderer. See [modules/blobsave/README.md](modules/blobsave/README.md).
+
 `modules/gltf` (`strata::gltf`, built by default on desktop) loads glTF 2.0
 `.gltf`/`.glb` scenes onto an engine through the C ABI, merging and atlasing
 to stay within 256 meshes and 256 textures, and `strata-gltf-view` renders

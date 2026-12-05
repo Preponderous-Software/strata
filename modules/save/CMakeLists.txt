@@ -14,7 +14,7 @@ add_library(strata_save STATIC
     ${STRATA_SAVE_FS}
     src/slot.cpp)
 target_include_directories(strata_save PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-target_link_libraries(strata_save PUBLIC strata_usd Threads::Threads)
+target_link_libraries(strata_save PUBLIC strata_usd strata_blobsave Threads::Threads)
 strata_set_warnings(strata_save)
 add_library(strata::save ALIAS strata_save)
 

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `modules/blobsave` (`strata::blobsave`, C++ only, no dependencies, built by
+  default): the binary save container Kindling, Atman, Familiar and Sisyphus
+  each carried a copy of (8-byte magic, u32 version, u64 length, payload,
+  SHA-256 over the payload or over header and payload), bounds-checked
+  little-endian field readers and writers, and the save slot (temporary file
+  and rename, the replaced save kept as `.prev` and loaded when the current
+  one is refused). A game can build it alone, without the renderer, by
+  fetching Strata with `SOURCE_SUBDIR modules/blobsave`. Tests re-seal real
+  saves from the four games byte for byte, and refuse every truncation and
+  bit flip. `modules/save` now uses its SHA-256 instead of a copy.
+
 - The web kit moves to 1.4: the orbit camera's screen basis and
   camera-facing glyph planes (docs/WEB.md, "Facing the camera"), and label
   placement that keeps clear of page UI:
