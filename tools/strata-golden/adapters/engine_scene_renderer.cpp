@@ -36,9 +36,15 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
     StrataCamera camera{};
     const float up[3] = {0, 1, 0};
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
-    ok = ok && check(strata_camera_look_at(scene.eye, scene.target, up, scene.fovY, aspect, scene.nearPlane,
-                                           scene.farPlane, &camera),
-                     "strata_camera_look_at");
+    if (scene.ortho) {
+        ok = ok && check(strata_camera_ortho(scene.eye, scene.target, up, scene.orthoHalfHeight, aspect,
+                                             scene.nearPlane, scene.farPlane, &camera),
+                         "strata_camera_ortho");
+    } else {
+        ok = ok && check(strata_camera_look_at(scene.eye, scene.target, up, scene.fovY, aspect, scene.nearPlane,
+                                               scene.farPlane, &camera),
+                         "strata_camera_look_at");
+    }
     ok = ok && check(strata_set_camera(engine, &camera), "strata_set_camera");
     ok = ok && check(strata_set_lighting(engine, &scene.lighting), "strata_set_lighting");
     if (scene.hasSunDate) {
@@ -53,6 +59,10 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
     if (scene.hasSunIntensity) {
         ok = ok && check(strata_set_sun_intensity(engine, scene.sunIntensity, scene.sunTint),
                          "strata_set_sun_intensity");
+    }
+    if (scene.hasOutput) {
+        ok = ok && check(strata_set_color_output(engine, scene.outputFlags, scene.outputExposure),
+                         "strata_set_color_output");
     }
     if (scene.hasTerrain) {
         StrataTerrainTile tile = scene.terrain;  // point at this scene's arrays, whatever copies were made
@@ -92,6 +102,22 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
             ok = check(strata_set_mesh_transform(engine, id, mesh.transform), "strata_set_mesh_transform");
         }
         if (ok && mesh.hidden) ok = check(strata_set_mesh_visible(engine, id, 0), "strata_set_mesh_visible");
+        if (ok && mesh.hasMaterial) {
+            StrataMaterial material = mesh.material;
+            auto textureId = [&](const std::string& name, uint32_t& idOut) {
+                if (name.empty()) return;
+                for (const auto& t : textures) {
+                    if (t.first == name) idOut = t.second;
+                }
+                if (idOut == 0) {
+                    console_.err(sformat("unknown texture '%s'\n", name.c_str()));
+                    ok = false;
+                }
+            };
+            textureId(mesh.emissiveTexture, material.emissive_texture);
+            textureId(mesh.normalTexture, material.normal_texture);
+            ok = ok && check(strata_set_mesh_material(engine, id, &material), "strata_set_mesh_material");
+        }
         meshIds.push_back(id);
     }
     for (const auto& r : scene.rayExpectations) {
@@ -106,10 +132,18 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
             ok = false;
         }
     }
+    if (scene.lightCulling >= 0) {
+        ok = ok && check(strata_set_light_culling(engine, scene.lightCulling), "strata_set_light_culling");
+    }
     if (!scene.pointLights.empty()) {
         ok = ok && check(strata_set_point_lights(engine, scene.pointLights.data(),
                                                  static_cast<int32_t>(scene.pointLights.size())),
                          "strata_set_point_lights");
+    }
+    if (!scene.spotLights.empty()) {
+        ok = ok && check(strata_set_spot_lights(engine, scene.spotLights.data(),
+                                                static_cast<int32_t>(scene.spotLights.size())),
+                         "strata_set_spot_lights");
     }
     // Two frames: the second proves a frame can follow a frame, and is the one captured.
     for (int frame = 0; ok && frame < 2; ++frame) {
@@ -191,6 +225,14 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
                     stats.instances, stats.instances_per_kind[0], stats.instances_per_kind[1],
                     stats.instances_per_kind[2], stats.instances_per_kind[3], stats.draw_calls, stats.shadow_cascades,
                     static_cast<double>(stats.cpu_ms_frame)));
+        StrataLightStats lights{};
+        if (scene.lightCulling == STRATA_LIGHT_CULLING_CLUSTERED && strata_get_light_stats(engine, &lights) == STRATA_OK) {
+            console_.out(sformat("  clustered lights: %d point + %d spot, %d in view, %d of %d clusters lit, "
+                                 "%d references, at most %d per cluster, %d overflowed, %.2f ms CPU\n",
+                                 lights.point_lights, lights.spot_lights, lights.lights_in_view, lights.clusters_lit,
+                                 lights.clusters, lights.light_references, lights.max_lights_per_cluster,
+                                 lights.clusters_overflowed, static_cast<double>(lights.cpu_ms_culling)));
+        }
     }
     if (surface == STRATA_SURFACE_WINDOW) strata_present(engine);
     strata_destroy(engine);
