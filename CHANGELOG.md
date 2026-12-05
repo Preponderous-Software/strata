@@ -5,8 +5,9 @@
 ## 0.13.0
 
 A new module, `modules/blobsave`, carries the binary save container that
-Kindling, Atman, Familiar and Sisyphus each kept a copy of, and builds alone
-without the renderer. The web kit moves to 1.4: the orbit camera's screen
+Kindling, Atman, Familiar and Sisyphus each kept a copy of, builds alone
+without the renderer, and flushes a save to the disk before it replaces the
+previous one. The web kit moves to 1.4: the orbit camera's screen
 basis and camera-facing glyph planes, a pan that follows the pointer sideways,
 and label placement that keeps clear of page UI. No ABI change (the C ABI
 stays 1.21).
