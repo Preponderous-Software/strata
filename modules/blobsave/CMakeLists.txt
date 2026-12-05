@@ -6,8 +6,8 @@
 # Built three ways:
 #   - by Strata's top level (STRATA_WITH_BLOBSAVE, on by default);
 #   - alone, by a game that fetches Strata with SOURCE_SUBDIR modules/blobsave
-#     (or, on CMake < 3.18, populates it and adds this directory itself)
-#     so its engine-free save code and tests never build the renderer;
+#     (on CMake < 3.18: populates it and adds this directory itself), so its
+#     engine-free save code and tests never build the renderer;
 #   - as its own project: cmake -S modules/blobsave -B build-blobsave.
 cmake_minimum_required(VERSION 3.16)
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
