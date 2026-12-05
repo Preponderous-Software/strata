@@ -13,6 +13,17 @@
   saves from the four games byte for byte, and refuse every truncation and
   bit flip. `modules/save` now uses its SHA-256 instead of a copy.
 
+- `modules/blobsave`: a save slot write now reaches the disk before it
+  replaces anything (`WritePolicy::syncToDisk`, on by default). The
+  temporary file is flushed (`fsync` on POSIX, `FlushFileBuffers` on
+  Windows) before it is renamed into place, and the renames are made durable
+  after (`fsync` of the directory on POSIX; `MoveFileEx` with
+  `MOVEFILE_WRITE_THROUGH` on Windows). Under Emscripten both are no-ops: the
+  browser builds persist through the page's `FS.syncfs`. A temporary file
+  that cannot be flushed fails the write and leaves the slot as it was. The
+  bytes written and the file names are unchanged. `syncFile()` and
+  `syncDirectory()` are public.
+
 - The web kit moves to 1.4: the orbit camera's screen basis and
   camera-facing glyph planes (docs/WEB.md, "Facing the camera"), and label
   placement that keeps clear of page UI:
