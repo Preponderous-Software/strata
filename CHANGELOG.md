@@ -3,7 +3,8 @@
 ## Unreleased
 
 - The web kit moves to 1.4: the orbit camera's screen basis and
-  camera-facing glyph planes (docs/WEB.md, "Facing the camera"):
+  camera-facing glyph planes (docs/WEB.md, "Facing the camera"), and label
+  placement that keeps clear of page UI:
   - `strata_kit::cameraBasis(yaw, pitch, right, up, forward)` and
     `strata_kit::orbitEye(...)`, and `Host::camRight`, `camUp` and
     `camForward`, set each frame before `strata_kit_build`. Right runs to the
@@ -24,7 +25,16 @@
     pointer;
   - unit tests check the basis against the matrices `strata_camera_look_at`
     makes, and the smoke test checks `cameraBasis()` and the pan direction
-    against the frame the engine drew.
+    against the frame the engine drew;
+  - `StrataKit.placeLabels` takes `topInset`, a band along the canvas's top
+    that labels keep out of (a page's top bar or chips), and `avoid`, more
+    rectangles to keep clear (a side panel, a bottom sheet), both in canvas
+    CSS pixels. They count as labels already placed, so a label that would
+    cover them steps up or hides as on any collision, and a never-hidden label
+    (rank 0 or less) is moved down to just under the band. Without them
+    placement is unchanged. A family of kit consumers had each wrapped
+    `placeLabels` to stop labels sliding under their top bars on phones. The
+    smoke test checks both options on plain divs.
 
 ## 0.12.1
 
