@@ -5,9 +5,94 @@
 #include <fstream>
 #include <iterator>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif !defined(__EMSCRIPTEN__)
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace strata::blobsave {
+
+namespace detail {
+SyncObserver syncObserver;
+}
+
+namespace {
+
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+// fsync() on a descriptor opened with `flags`, retried when interrupted.
+bool fsyncPath(const std::string& path, int flags) {
+    int fd;
+    do {
+        fd = ::open(path.c_str(), flags | O_CLOEXEC);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) return false;
+    int rc;
+    do {
+        rc = ::fsync(fd);
+    } while (rc != 0 && errno == EINTR);
+    ::close(fd);
+    return rc == 0;
+}
+#endif
+
+// fs::rename, but on Windows with MOVEFILE_WRITE_THROUGH when `durable`, so
+// the rename has reached the disk when it returns (Windows has no directory
+// fsync to do it afterwards).
+void renameFile(const fs::path& from, const fs::path& to, bool durable, std::error_code& ec) {
+#if defined(_WIN32)
+    if (durable) {
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            ec.clear();
+        } else {
+            ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+        }
+        return;
+    }
+#else
+    (void)durable;
+#endif
+    fs::rename(from, to, ec);
+}
+
+}  // namespace
+
+bool syncFile(const std::string& path) {
+#if defined(__EMSCRIPTEN__)
+    // MEMFS/IDBFS: nothing to flush here; the page's FS.syncfs persists it.
+    std::error_code ec;
+    return fs::is_regular_file(path, ec);
+#elif defined(_WIN32)
+    const HANDLE h = CreateFileW(fs::path(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const bool ok = FlushFileBuffers(h) != 0;
+    CloseHandle(h);
+    return ok;
+#else
+    return fsyncPath(path, O_WRONLY);
+#endif
+}
+
+bool syncDirectory(const std::string& dir) {
+#if defined(__EMSCRIPTEN__) || defined(_WIN32)
+    // Emscripten: see syncFile. Windows: renames are written through instead.
+    std::error_code ec;
+    return fs::is_directory(dir, ec);
+#else
+    return fsyncPath(dir, O_RDONLY | O_DIRECTORY);
+#endif
+}
 
 SlotFiles slotFiles(const std::string& dir, const std::string& name) {
     SlotFiles f;
@@ -46,6 +131,16 @@ bool writeSlot(const SlotFiles& files, const std::vector<uint8_t>& bytes, const 
         f.flush();
         if (!f) return fail("could not write " + tmp.string());
     }
+    // Make the new bytes durable before any rename can put them in place: a
+    // rename that reaches the disk before the data would leave an empty or
+    // partly written current save after a power cut.
+    if (policy.syncToDisk) {
+        if (!syncFile(tmp.string())) {
+            fs::remove(tmp, ec);
+            return fail("could not flush " + tmp.string() + " to the disk");
+        }
+        if (detail::syncObserver) detail::syncObserver("file", tmp.string());
+    }
     // And check what reached the disk before it replaces anything.
     if (policy.readBack) {
         std::vector<uint8_t> back;
@@ -62,19 +157,26 @@ bool writeSlot(const SlotFiles& files, const std::vector<uint8_t>& bytes, const 
         std::vector<uint8_t> old;
         if (readFile(cur.string(), old) && accepts(old, nullptr)) {
             fs::remove(prev, ec);
-            fs::rename(cur, prev, ec);
+            renameFile(cur, prev, policy.syncToDisk, ec);
             if (ec) return fail("could not keep the previous save: " + ec.message());
         } else if (policy.keepDamaged) {
             const fs::path damaged = files.damaged;
             fs::remove(damaged, ec);
-            fs::rename(cur, damaged, ec);
+            renameFile(cur, damaged, policy.syncToDisk, ec);
             if (ec) return fail("could not set the damaged save aside: " + ec.message());
         } else {
             fs::remove(cur, ec);
         }
     }
-    fs::rename(tmp, cur, ec);
+    renameFile(tmp, cur, policy.syncToDisk, ec);
     if (ec) return fail("could not move the new save into place: " + ec.message());
+    // And the renames themselves. The save is in place whatever this returns,
+    // so a directory that cannot be synced does not fail the write.
+    if (policy.syncToDisk) {
+        fs::path dir = cur.parent_path();
+        if (dir.empty()) dir = ".";
+        if (syncDirectory(dir.string()) && detail::syncObserver) detail::syncObserver("dir", dir.string());
+    }
     return true;
 }
 

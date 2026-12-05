@@ -50,15 +50,29 @@ bs::WritePolicy policy;           // all off: Kindling's behaviour
 policy.checkBeforeWrite = true;   // never write bytes the game would refuse
 policy.readBack = true;           // compare the temporary file with what was meant
 policy.keepDamaged = true;        // set a refused current save aside, never delete it
+// policy.syncToDisk is on by default: flush the new save before the rename, and the rename after
 bs::writeSlot(files, encodeSave(world), accepts, policy, &error);
 bs::LoadResult r = bs::loadSlot(files, [&](const auto& b, std::string* why) { return decodeSave(b, world, why); });
 ```
 
-`writeSlot` writes `<name>.tmp`, then, if the current save is one `accepts`
+`writeSlot` writes `<name>.tmp` and flushes it to the disk, then, if the current save is one `accepts`
 takes, moves it to `<name>.prev`; a refused current save is deleted (or kept
 as `<name>.damaged`) and never replaces a good previous one. Only then is the
-temporary file renamed over `<name>`. A crash at any point leaves either the
-old current save or the previous save loadable. Files go through
+temporary file renamed over `<name>`, and the directory flushed so the
+renames are durable too. A crash, or a power cut, at any point leaves either
+the old current save or the previous save loadable.
+
+What the flush is on each platform (`WritePolicy::syncToDisk`, on by default;
+`syncFile()` and `syncDirectory()`):
+
+| Platform | The temporary file | The renames |
+|---|---|---|
+| Linux, macOS, other POSIX | `fsync()` | `fsync()` of the directory (best effort: the save is already in place) |
+| Windows | `FlushFileBuffers()` | `MoveFileEx(MOVEFILE_REPLACE_EXISTING \| MOVEFILE_WRITE_THROUGH)` |
+| Emscripten | nothing | nothing: the files live in MEMFS/IDBFS and reach IndexedDB when the page calls `FS.syncfs`, which the games do after every save |
+
+A temporary file that cannot be flushed fails the write; the slot keeps what
+it had. Files go through
 `std::filesystem`, so the same code serves Linux, Windows (MSVC) and the
 browser build (Emscripten's IDBFS or NODERAWFS).
 
@@ -84,6 +98,7 @@ default), and it also builds on its own: `cmake -S modules/blobsave -B build`.
 answers; the field encodings byte for byte; real saves from the four games
 (`tests/fixtures/`) re-sealed byte-identical; every truncation and bit flip
 refused; wrong magic, versions outside the range and the refusal order; and
-the slot: round trip, previous save kept and fallen back to, a damaged
+the slot: round trip, the new save flushed before the rename and the rename
+after, previous save kept and fallen back to, a damaged
 current save never replacing a good previous one, a crash before and between
 the renames, and the write policies.

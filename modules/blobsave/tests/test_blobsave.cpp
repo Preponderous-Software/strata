@@ -449,6 +449,61 @@ TEST(blobsave_slot_write_reports_a_failure) {
     fs::remove(dir);
 }
 
+TEST(blobsave_sync_file_and_directory) {
+    const std::string dir = freshDir("sync");
+    fs::create_directories(dir);
+    const std::string file = (fs::path(dir) / "some.save").string();
+    writeBytes(file, toySave(1));
+    CHECK(syncFile(file));
+    CHECK(bytesAt(file) == toySave(1));  // flushing changes nothing
+    CHECK(!syncFile(file + ".missing"));
+    CHECK(syncDirectory(dir));
+    CHECK(!syncDirectory((fs::path(dir) / "missing").string()));
+}
+
+TEST(blobsave_slot_syncs_the_new_save_before_the_rename_and_the_rename_after) {
+    CHECK(WritePolicy{}.syncToDisk);  // on unless a game turns it off
+    const SlotFiles s = slotFiles(freshDir("sync-order"), "toy.save");
+    std::string err;
+    CHECK(writeSlot(s, toySave(1), toyAccepts(), {}, &err));
+
+    std::vector<std::string> events;
+    detail::syncObserver = [&](const std::string& what, const std::string& path) {
+        events.push_back(what);
+        if (what == "file") {
+            // The temporary file holds the new save and nothing was renamed yet.
+            CHECK(path == s.temp);
+            CHECK(bytesAt(s.temp) == toySave(2));
+            CHECK(bytesAt(s.current) == toySave(1));
+        } else {
+            // Both renames are done: this makes them durable.
+            CHECK(fs::equivalent(path, s.dir));
+            CHECK(bytesAt(s.current) == toySave(2));
+            CHECK(bytesAt(s.previous) == toySave(1));
+            CHECK(!fs::exists(s.temp));
+        }
+    };
+    CHECK(writeSlot(s, toySave(2), toyAccepts(), {}, &err));
+    CHECK((events == std::vector<std::string>{"file", "dir"}));
+
+    // With every other policy on, the order is the same.
+    events.clear();
+    WritePolicy strict;
+    strict.checkBeforeWrite = strict.readBack = strict.keepDamaged = true;
+    detail::syncObserver = [&](const std::string& what, const std::string&) { events.push_back(what); };
+    CHECK(writeSlot(s, toySave(3), toyAccepts(), strict, &err));
+    CHECK((events == std::vector<std::string>{"file", "dir"}));
+
+    // Turned off: the same files, nothing flushed.
+    events.clear();
+    WritePolicy noSync;
+    noSync.syncToDisk = false;
+    CHECK(writeSlot(s, toySave(4), toyAccepts(), noSync, &err));
+    CHECK(events.empty());
+    CHECK(bytesAt(s.current) == toySave(4) && bytesAt(s.previous) == toySave(3) && !fs::exists(s.temp));
+    detail::syncObserver = nullptr;
+}
+
 TEST(blobsave_default_slot_dir) {
 #ifndef _WIN32
     const char* oldXdg = std::getenv("XDG_DATA_HOME");
