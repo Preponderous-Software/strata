@@ -31,7 +31,9 @@ using TextureHandle = Handle<struct TextureTag>;
 using TargetHandle = Handle<struct TargetTag>;
 using PipelineHandle = Handle<struct PipelineTag>;
 
-enum class TextureFormat { RGBA8, R8, Depth32F };
+// RGBA32F (ABI 1.21): four floats per texel, for data the shaders read with
+// texelFetch (clustered light lists); always nearest, never mipmapped.
+enum class TextureFormat { RGBA8, R8, Depth32F, RGBA32F };
 
 struct TextureDesc {
     int width = 0;
@@ -44,6 +46,8 @@ struct TextureDesc {
     // 2D RGBA8 textures only: a full mip chain built from initialData and
     // sampled trilinearly.
     bool mipmaps = false;
+    // RGBA8 only (ABI 1.20): sRGB-encoded RGB, decoded to linear when sampled.
+    bool srgb = false;
     bool repeatU = false, repeatV = false;  // wrap instead of clamping to the edge
     // 2D colour textures only: tightly packed texels, top row first as stored
     // (row 0 is v = 0). nullptr leaves the content undefined.

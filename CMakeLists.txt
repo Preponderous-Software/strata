@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(strata
-    VERSION 0.11.0
+    VERSION 0.12.1
     DESCRIPTION "A small C++17 engine for two simulation games"
     LANGUAGES C CXX)
 
@@ -115,6 +115,7 @@ set(STRATA_ENGINE_SOURCES
     src/rhi/glsl_es.cpp
     src/render/primitive_mesh.cpp
     src/render/cascades.cpp
+    src/render/clusters.cpp
     src/render/sun.cpp
     src/render/lights.cpp
     src/render/terrain_mesh.cpp
@@ -239,6 +240,16 @@ if(STRATA_WITH_SIM)
     add_subdirectory(modules/sim)
 endif()
 
+# The glTF module (modules/gltf) loads .gltf/.glb scenes through the C ABI.
+# Its parser (cgltf) and image decoder (stb_image) are vendored, so it fetches
+# nothing. Desktop only for now: off by default in a browser build.
+if(EMSCRIPTEN)
+    set(STRATA_WITH_GLTF_DEFAULT OFF)
+else()
+    set(STRATA_WITH_GLTF_DEFAULT ON)
+endif()
+option(STRATA_WITH_GLTF "Build the glTF 2.0 loader module (modules/gltf)" ${STRATA_WITH_GLTF_DEFAULT})
+
 # ---------------------------------------------------------------- tools
 if(STRATA_BUILD_TOOLS)
     add_library(strata_scene STATIC tools/common/scene_file.cpp)
@@ -319,6 +330,18 @@ if(STRATA_BUILD_TESTS)
         add_test(NAME strata-drive-e2e COMMAND strata-drive-e2e)
         set_tests_properties(strata-drive-e2e PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+    if(NOT EMSCRIPTEN)
+        # A headless engine drawing into the caller's buffer with injected
+        # input (examples/embed-offscreen, run with --check). Skipped (77)
+        # where no headless surface can be created.
+        add_executable(strata-embed-offscreen examples/embed-offscreen/main.c)
+        target_link_libraries(strata-embed-offscreen PRIVATE strata)
+        if(NOT WIN32)
+            target_link_libraries(strata-embed-offscreen PRIVATE m)
+        endif()
+        add_test(NAME strata-embed-offscreen COMMAND strata-embed-offscreen --check)
+        set_tests_properties(strata-embed-offscreen PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 # ---------------------------------------------------------------- install
@@ -335,4 +358,10 @@ install(FILES include/strata/strata.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/st
 install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/strata)
 if(STRATA_BUILD_TOOLS AND NOT EMSCRIPTEN)
     install(TARGETS strata-golden strata-imgcmp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+# ---------------------------------------------------------------- glTF module
+# Added last: it links the shared library, strata_image and the tools above.
+if(STRATA_WITH_GLTF)
+    add_subdirectory(modules/gltf)
 endif()
