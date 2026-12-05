@@ -101,9 +101,13 @@ taken from the project itself.
 
 ## Status
 
-`v0.12.1` makes a headless engine on Windows and macOS (no EGL) draw
-offscreen at exactly the requested size, as it does with EGL, so readback
-works after any resize (no ABI change). `v0.12.0` added mesh materials, spot lights, an orthographic camera and a
+`v0.13.0` adds `modules/blobsave`, the small games' binary save container
+with an atomic, flushed-to-disk save slot that keeps the previous save, and web kit 1.4 (the
+camera's screen basis, camera-facing glyph planes, a pan that follows the
+pointer, labels that keep clear of page UI); no ABI change. `v0.12.1` made a
+headless engine on Windows and macOS (no EGL) draw offscreen at exactly the
+requested size, as it does with EGL, so readback works after any resize (no
+ABI change). `v0.12.0` added mesh materials, spot lights, an orthographic camera and a
 tonemapped sRGB output (ABI 1.20), clustered light culling for thousands of
 lights (ABI 1.21), and a glTF 2.0 loader module (`modules/gltf`,
 `strata-gltf-view`). `v0.11.0` let a host hide a mesh without freeing it and shade a mesh flat
