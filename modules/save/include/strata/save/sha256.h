@@ -9,24 +9,15 @@
 #include <cstdint>
 #include <string>
 
+#include "strata/blobsave/sha256.hpp"
+
 namespace strata::save {
 
-class Sha256 {
-public:
-    Sha256() { reset(); }
-    void reset();
-    void update(const void* data, size_t n);
-    std::array<uint8_t, 32> finish();  // resets afterwards
+// The hasher itself is modules/blobsave's (dependency-free, shared with the
+// small games' save container).
+using blobsave::Sha256;
+using blobsave::toHex;
 
-private:
-    void block(const uint8_t* p);
-    uint32_t h_[8];
-    uint8_t buf_[64];
-    size_t used_ = 0;
-    uint64_t total_ = 0;
-};
-
-std::string toHex(const std::array<uint8_t, 32>& d);
 std::string sha256Hex(const void* data, size_t n);
 std::string sha256Hex(const std::string& s);
 
