@@ -39,10 +39,18 @@
 //   statusGlobal      the second global open() waits for, when a page names
 //                     it differently (game + 'Status')
 //   engine            the engine files' name, <engine>.js and .wasm (game)
-//   userAgentTag      appended to the user agent (game + '-smoke headless')
+//   userAgentTag      appended to the user agent (game + '-smoke headless');
+//                     null leaves the device's user agent as it is
+//   consoleErrorPrefix  put before each console.error kept in errors
+//                     ('console: ')
 //   usage             the usage line ('usage: smoke.cjs <url> <out-dir> [--phone]')
 //   chromiumArgs      Chromium's flags (PlaywrightBrowser.CHROMIUM_ARGS)
 //   readyTimeoutMs    how long open() waits for the game (90000)
+//   readyPredicate    what open() waits for: a function run in the page with
+//                     [game, statusGlobal] (both globals exist)
+//   statusParse       turns what window[game].status() returned into the
+//                     status() value (JSON.parse); a page whose status() is
+//                     an object passes (s) => s
 //   reload            what open({reload: true}) does: 'goto' opens the url
 //                     again, 'reload' reloads, 'reload-then-goto' reloads
 //                     and opens the url again if the reload does not commit
@@ -69,11 +77,14 @@ const PlaywrightLoaderProbe = require('./adapters/playwright-loader-probe.cjs');
 
 const RELOADS = ['goto', 'reload', 'reload-then-goto'];
 
+// open()'s default: window.<game> and its status global both exist.
+const BOTH_GLOBALS = ([g, st]) => window[g] && window[st];
+
 async function startSmoke(options, deps = {}) {
   const o = Object.assign({
     readyTimeoutMs: 90000, reload: 'goto', reloadTimeoutMs: 120000, reloadRetryNote: false,
     readyFailSaysReload: false, failIncludesErrors: false, untilMs: 20000, untilPollMs: 200,
-    loaderCheck: 'cancel-aware',
+    loaderCheck: 'cancel-aware', readyPredicate: BOTH_GLOBALS, statusParse: JSON.parse,
   }, options);
   if (!o.game) throw new Error('startSmoke: give the game (the name of its window global)');
   if (!RELOADS.includes(o.reload)) throw new Error(`startSmoke: reload must be one of ${RELOADS.join(', ')}`);
@@ -95,7 +106,10 @@ async function startSmoke(options, deps = {}) {
   const artifacts = deps.artifacts || FsArtifacts(args.outDir);
   const browser = deps.browser || PlaywrightBrowser(o.playwright, { chromiumArgs: o.chromiumArgs });
   const probe = deps.probe || PlaywrightLoaderProbe(browser);
-  const { page, context, errors } = await browser.start({ phone: args.phone, userAgentTag: o.userAgentTag || o.game + '-smoke headless' });
+  const userAgentTag = o.userAgentTag === null ? null : o.userAgentTag || o.game + '-smoke headless';
+  const start = { phone: args.phone, userAgentTag };
+  if (o.consoleErrorPrefix !== undefined) start.consoleErrorPrefix = o.consoleErrorPrefix;
+  const { page, context, errors } = await browser.start(start);
 
   const fail = async (why) => {
     log.error('FAIL: ' + why + (o.failIncludesErrors && errors.length ? ' | errors: ' + errors.join(' | ') : ''));
@@ -121,13 +135,13 @@ async function startSmoke(options, deps = {}) {
       await page.goto(args.url, { waitUntil: 'commit' });
     }
     try {
-      await page.waitForFunction(([g, st]) => window[g] && window[st], [o.game, statusGlobal], { timeout: o.readyTimeoutMs });
+      await page.waitForFunction(o.readyPredicate, [o.game, statusGlobal], { timeout: o.readyTimeoutMs });
     } catch (e) {
       await fail('the game never became ready' + (o.readyFailSaysReload && reload ? ' after a reload' : '') + ': ' + errors.join(' | '));
     }
   };
 
-  const status = async (p = page) => JSON.parse(await p.evaluate((g) => window[g].status(), o.game));
+  const status = async (p = page) => o.statusParse(await p.evaluate((g) => window[g].status(), o.game));
 
   // Input is handled on the next frame, and SwiftShader frames are slow: poll.
   const until = (pred, ms = o.untilMs) =>
@@ -166,4 +180,4 @@ async function startSmoke(options, deps = {}) {
   };
 }
 
-module.exports = { startSmoke, RELOADS };
+module.exports = { startSmoke, RELOADS, BOTH_GLOBALS };

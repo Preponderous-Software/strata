@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `web/kit/smoke/`: three options and one value for a page that differs
+  from the games the harness was cut from (orrery): `readyPredicate`
+  replaces what `open()` waits for (a function run in the page with
+  `[game, statusGlobal]`), `statusParse` replaces `JSON.parse` for a
+  `status()` that returns an object, `consoleErrorPrefix` replaces the
+  `console: ` before each kept console error, and `userAgentTag: null`
+  leaves the device's user agent untouched. Every default is unchanged.
+  Web kit only; no library change.
 - `web/kit/smoke/`: a `statusGlobal` option names the second global `open()`
   waits for, for a page whose status global is not `<game>Status`
   (ghost-lights: `ghostStatus`). The default is unchanged. Web kit only; no

@@ -39,7 +39,7 @@ const { decodePng, colourCount } = require(path.join(KIT, 'core', 'png.cjs'));
 const { parseArgs, USAGE } = require(path.join(KIT, 'core', 'args.cjs'));
 const poll = require(path.join(KIT, 'core', 'poll.cjs'));
 const loader = require(path.join(KIT, 'checks', 'loader.cjs'));
-const { startSmoke } = require(path.join(KIT, 'service.cjs'));
+const { startSmoke, BOTH_GLOBALS } = require(path.join(KIT, 'service.cjs'));
 const PlaywrightBrowser = require(path.join(KIT, 'adapters', 'playwright-browser.cjs'));
 const FsArtifacts = require(path.join(KIT, 'adapters', 'fs-artifacts.cjs'));
 const PlaywrightLoaderProbe = require(path.join(KIT, 'adapters', 'playwright-loader-probe.cjs'));
@@ -157,10 +157,10 @@ function loaderVerdictChecks() {
 
 function FakePage(script = {}) {
   const p = {
-    calls: [],
+    calls: [], waitedFor: [],
     async goto(url, o) { p.calls.push(['goto', url, o]); if (script.goto) return script.goto(url, o); },
     async reload(o) { p.calls.push(['reload', o]); if (script.reload) return script.reload(o); },
-    async waitForFunction(fn, arg, o) { p.calls.push(['waitForFunction', arg, o]); if (script.ready) return script.ready(); },
+    async waitForFunction(fn, arg, o) { p.calls.push(['waitForFunction', arg, o]); p.waitedFor.push(fn); if (script.ready) return script.ready(); },
     async evaluate(fn, arg) { p.calls.push(['evaluate', arg]); return script.status ? script.status() : '{}'; },
     async screenshot(o) { p.calls.push(['screenshot', o]); if (script.screenshot) return script.screenshot(o); },
     async waitForTimeout(ms) { p.calls.push(['waitForTimeout', ms]); },
@@ -213,14 +213,42 @@ async function serviceChecks() {
   check(same(wf[1], ['ghostLights', 'ghostStatus']), 'service: statusGlobal names the second global open() waits for');
   {
     // The wait's own predicate, run against stand-in windows.
-    const src = require('fs').readFileSync(require('path').join(KIT, 'service.cjs'), 'utf8');
-    const m = /waitForFunction\((\(\[g, st\]\) => [^,]+),/.exec(src);
-    check(!!m, 'service: the ready predicate is found');
-    const pred = new Function('window', 'return ' + m[1]);
+    check(h.page.waitedFor[0] === BOTH_GLOBALS, 'service: open() waits on the default ready predicate');
+    const pred = (win) => new Function('window', 'return ' + BOTH_GLOBALS.toString())(win);
     check(!!pred({ ghostLights: {}, ghostStatus: {} })(['ghostLights', 'ghostStatus']), 'service: ready when both globals exist');
     check(!pred({ ghostLights: {} })(['ghostLights', 'ghostStatus']), 'service: not ready without the status global');
     check(!pred({ ghostLights: {}, ghostLightsStatus: {} })(['ghostLights', 'ghostStatus']), 'service: statusGlobal replaces <game>Status');
   }
+
+  // readyPredicate: a page with a ready flag of its own (orrery: window.orreryReady).
+  {
+    const ready = () => window.orreryReady === true;
+    h = harness({});
+    s = await startSmoke({ game: 'orrery', readyPredicate: ready, readyTimeoutMs: 120000, argv }, h.deps);
+    await s.open();
+    check(h.page.waitedFor[0] === ready && same(h.page.calls[1], ['waitForFunction', ['orrery', 'orreryStatus'], { timeout: 120000 }]),
+      'service: readyPredicate replaces what open() waits for (with the same [game, statusGlobal] argument)');
+  }
+
+  // userAgentTag and consoleErrorPrefix reach the browser as given; null means no tag.
+  h = harness({});
+  await startSmoke({ game: 'g', userAgentTag: '', argv }, h.deps);
+  check(same(h.browser.started, { phone: false, userAgentTag: 'g-smoke headless' }), 'service: an empty userAgentTag still means the default tag');
+  h = harness({});
+  await startSmoke({ game: 'g', userAgentTag: 'mine', argv }, h.deps);
+  check(same(h.browser.started, { phone: false, userAgentTag: 'mine' }), 'service: userAgentTag replaces the tag');
+  h = harness({});
+  await startSmoke({ game: 'g', userAgentTag: null, consoleErrorPrefix: '', argv }, h.deps);
+  check(h.browser.started.userAgentTag === null && h.browser.started.consoleErrorPrefix === '',
+    'service: userAgentTag null asks for no tag; consoleErrorPrefix is passed on');
+
+  // statusParse: JSON.parse by default; a page whose status() is an object passes its own.
+  h = harness({ status: () => ({ frames: 6 }) });
+  s = await startSmoke({ game: 'orrery', statusParse: (x) => x, argv }, h.deps);
+  check(same(await s.status().catch((e) => String(e)), { frames: 6 }), 'service: statusParse replaces JSON.parse (an object status, as is)');
+  h = harness({ status: () => ({ frames: 6 }) });
+  s = await startSmoke({ game: 'orrery', argv }, h.deps);
+  check(await s.status().then(() => false, (e) => e instanceof SyntaxError), 'service: by default status() is parsed as JSON (an object fails)');
 
   h = harness({});
   s = await startSmoke({ game: 'g', argv }, h.deps);
@@ -396,6 +424,19 @@ async function adapterChecks() {
   check(same(made.launches[1], { args: ['--x'] }) && same(made.contexts[2], { viewport: { width: 390, height: 664 }, userAgent: 'iPhone UA t', isMobile: true, hasTouch: true }),
     'PlaywrightBrowser: a phone is the iPhone 13 profile; chromiumArgs replace the flags');
   check(await PlaywrightBrowser(null).close().then(() => true), 'PlaywrightBrowser: closing before start is harmless');
+  // userAgentTag null: the device's user agent untouched; consoleErrorPrefix.
+  const bare = PlaywrightBrowser(fakePw);
+  const bs = await bare.start({ phone: false, userAgentTag: null, consoleErrorPrefix: '' });
+  check(same(made.contexts[3], { viewport: { width: 1280, height: 800 } }) && !('userAgent' in made.contexts[3]),
+    'PlaywrightBrowser: userAgentTag null sets no user agent (Playwright\'s own)');
+  page.emit('console', { type: () => 'error', text: () => 'oops' });
+  page.emit('pageerror', new Error('bad'));
+  check(same(bs.errors, ['oops', 'Error: bad']), 'PlaywrightBrowser: consoleErrorPrefix replaces "console: " (page errors unchanged)');
+  await bare.newContext();
+  check(same(made.contexts[4], made.contexts[3]), 'PlaywrightBrowser: newContext keeps the untagged device');
+  await PlaywrightBrowser(fakePw).start({ phone: true, userAgentTag: null });
+  check(same(made.contexts[5], { viewport: { width: 390, height: 664 }, userAgent: 'iPhone UA', isMobile: true, hasTouch: true }),
+    'PlaywrightBrowser: an untagged phone keeps the iPhone 13 user agent');
 
   // PlaywrightLoaderProbe against a fake SmokeBrowser whose page emits requests.
   const run = async (script, o) => {
