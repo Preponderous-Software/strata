@@ -289,6 +289,14 @@ jobs:
       - name: Web kit save flush (Node, fake FS.syncfs)
         run: node tests/web/strata_idbfs_js.cjs
 
+      - name: Web kit smoke harness (Node fakes, then the real adapters in Chromium)
+        env:
+          NODE_PATH: ${{ github.workspace }}/tests/web/node_modules
+        # The kit example (served by the kit smoke step above) stands in for a
+        # game: its loading shell finishes, and without WebGL 2 it says why and
+        # no engine file downloads.
+        run: node tests/web/strata_smoke_kit_js.cjs --url http://127.0.0.1:8765/index.html --engine example
+
       - name: Grid relay against desktop stills, versioning and input
         run: node tests/web/run_grid_relay.cjs build-web/grid-relay tests/web/grid-relay golden-out/grid-relay
 
@@ -301,6 +309,7 @@ jobs:
           cp web/kit/strata_kit.h web/kit/strata-kit.js web/kit/strata-loader.js web/kit/build-kit.sh \
             web/kit/ci-snippet.yml dist-web/kit/
           cp -r web/kit/strata-idbfs dist-web/kit/
+          cp -r web/kit/smoke dist-web/kit/
           cp web/kit/testing/*.cjs dist-web/kit/testing/
           cp web/kit/example/main.cpp web/kit/example/index.html web/kit/example/kit.conf dist-web/kit/example/
           cp web/kit/grid-relay/main.cpp web/kit/grid-relay/relay.h web/kit/grid-relay/grid-relay.js \
@@ -448,6 +457,8 @@ jobs:
           for f in kit/strata_kit.h kit/strata-kit.js kit/strata-loader.js kit/build-kit.sh kit/ci-snippet.yml \
                    kit/strata-idbfs/core.js kit/strata-idbfs/service.js kit/strata-idbfs/adapters/emscripten-idbfs-sync.js \
                    kit/strata-idbfs/adapters/dom-save-note.js kit/strata-idbfs/adapters/console-save-log.js \
+                   kit/smoke/service.cjs kit/smoke/core/png.cjs kit/smoke/checks/loader.cjs \
+                   kit/smoke/adapters/playwright-browser.cjs kit/smoke/adapters/playwright-loader-probe.cjs \
                    kit/testing/smoke.cjs kit/testing/capture.cjs kit/testing/lib.cjs kit/example/main.cpp; do
             if [ ! -f "unpacked-web/$f" ]; then echo "::error::$f is missing from the wasm tarball"; exit 1; fi
           done
