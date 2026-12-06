@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Browser: a window surface resized from a `ResizeObserver` is no longer
+  painted black for a frame. Setting a canvas's size clears it, and a
+  `ResizeObserver` runs after the frame's `requestAnimationFrame` callbacks,
+  so the games that pass their stage's size to `strata_resize` from one
+  (kindling, atman, orrery) showed a cleared canvas for a frame on every
+  resize, a phone turned included (asn1-viz#20 found it). `strata_resize`
+  now sets the canvas's size when the engine's next frame starts, in the
+  callback that draws it; `strata_get_drawable_size` still reports the new
+  size at once and `STRATA_EVENT_RESIZED` arrives on the same frame as
+  before. A paused main loop still resizes on the next animation frame. No
+  game change is needed beyond the Strata pin; no ABI change.
+  `tests/web/run_resize_frame.cjs` checks it in headless Chromium.
 - `web/kit/smoke/`: three options and one value for a page that differs
   from the games the harness was cut from (orrery): `readyPredicate`
   replaces what `open()` waits for (a function run in the page with

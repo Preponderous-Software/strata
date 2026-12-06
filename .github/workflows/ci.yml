@@ -306,6 +306,9 @@ jobs:
       - name: Grid relay against desktop stills, versioning and input
         run: node tests/web/run_grid_relay.cjs build-web/grid-relay tests/web/grid-relay golden-out/grid-relay
 
+      - name: A canvas resized from a ResizeObserver is never shown cleared
+        run: node tests/web/run_resize_frame.cjs build-web
+
       - name: Stage web build
         if: always()
         run: |

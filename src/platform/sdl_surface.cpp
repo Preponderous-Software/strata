@@ -2,7 +2,12 @@
 // (under Emscripten: a WebGL 2 context on the page's canvas).
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <cstring>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/html5.h>
+#endif
 
 #include "core/error.hpp"
 #include "core/log.hpp"
@@ -97,6 +102,9 @@ public:
     }
 
     ~SdlSurface() override {
+#if defined(__EMSCRIPTEN__)
+        if (resizeFrame_) emscripten_cancel_animation_frame(resizeFrame_);
+#endif
         if (context_) SDL_GL_DestroyContext(context_);
         if (window_) SDL_DestroyWindow(window_);
         if (videoInitialised_) SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -129,6 +137,17 @@ public:
             height = height_;
             return;
         }
+#if defined(__EMSCRIPTEN__)
+        if (resizePending_) {
+            // What SDL will make the canvas when the resize is applied (the
+            // window has SDL_WINDOW_HIGH_PIXEL_DENSITY: CSS size times the
+            // device pixel ratio).
+            const float ratio = static_cast<float>(emscripten_get_device_pixel_ratio());
+            width = static_cast<int>(std::lround(static_cast<float>(pendingWidth_) * ratio));
+            height = static_cast<int>(std::lround(static_cast<float>(pendingHeight_) * ratio));
+            return;
+        }
+#endif
         if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
             width = height = 0;
         }
@@ -150,6 +169,9 @@ public:
             fail(STRATA_ERROR_UNSUPPORTED, "fullscreen needs a window surface; this is a headless one (a hidden window)");
         }
         if (enabled == isFullscreen()) return;
+#if defined(__EMSCRIPTEN__)
+        applyPendingResize();  // in the order they were asked for
+#endif
         // No mode is set first (SDL_SetWindowFullscreenMode), so SDL uses
         // borderless fullscreen at the desktop's resolution: no video mode
         // change, and the window comes back at its old size afterwards.
@@ -172,7 +194,31 @@ public:
             height_ = height;
             return;
         }
+#if defined(__EMSCRIPTEN__)
+        // Setting a canvas's size clears it, and pages call this from a
+        // ResizeObserver, which runs after the frame's requestAnimationFrame
+        // callbacks: the browser would then paint the cleared canvas for a
+        // frame (asn1-viz#20). So the canvas takes its new size just before
+        // the next frame draws (frameStarting), in the requestAnimationFrame
+        // callback that draws it; until then the browser shows the last
+        // frame, scaled. If no frame comes (a paused main loop), the next
+        // animation frame applies it. strata_get_drawable_size reports the
+        // new size at once. SDL_SetWindowSize refuses a size under 1.
+        if (windowSurface_) {
+            if (width < 1 || height < 1) return;
+            pendingWidth_ = width;
+            pendingHeight_ = height;
+            resizePending_ = true;
+            if (!resizeFrame_) resizeFrame_ = emscripten_request_animation_frame(&SdlSurface::onAnimationFrame, this);
+            return;
+        }
+#endif
         SDL_SetWindowSize(window_, width, height);
+    }
+    void frameStarting() override {
+#if defined(__EMSCRIPTEN__)
+        applyPendingResize();
+#endif
     }
     void present() override {
         if (!standIn_) SDL_GL_SwapWindow(window_);
@@ -180,6 +226,19 @@ public:
     const char* kind() const override { return standIn_ ? "headless" : "window"; }
 
 private:
+#if defined(__EMSCRIPTEN__)
+    void applyPendingResize() {
+        if (!resizePending_) return;
+        resizePending_ = false;
+        SDL_SetWindowSize(window_, pendingWidth_, pendingHeight_);
+    }
+    static bool onAnimationFrame(double, void* user) {
+        auto* self = static_cast<SdlSurface*>(user);
+        self->resizeFrame_ = 0;
+        self->applyPendingResize();
+        return false;
+    }
+#endif
     bool translate(const SDL_Event& event, StrataEvent& out) const {
         switch (event.type) {
             case SDL_EVENT_QUIT:
@@ -239,6 +298,13 @@ private:
     bool windowSurface_ = false;
     bool relativeMouse_ = false;
     bool standIn_ = false;  // a native hidden window standing in for headless
+#if defined(__EMSCRIPTEN__)
+    // A resize waiting for the next frame (see resize).
+    bool resizePending_ = false;
+    int pendingWidth_ = 0;
+    int pendingHeight_ = 0;
+    int resizeFrame_ = 0;   // the fallback animation frame's id, 0 when none
+#endif
     int width_ = 0;  // the stand-in's offscreen size (window surfaces ask SDL)
     int height_ = 0;
 };

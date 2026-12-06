@@ -140,6 +140,7 @@ bool Engine::pollEvent(StrataEvent& out) {
     // A stepped, driven engine waits here for its next frame; then platform
     // events come first and injected ones after them.
     impl_->drive->beginPoll();
+    impl_->surface->frameStarting();
     if (impl_->surface->pollEvent(out)) return true;
     return impl_->drive->pop(out);
 }
@@ -219,7 +220,10 @@ void Engine::setSpotLights(const StrataSpotLight* lights, size_t count) {
     if (count > 0 && lights == nullptr) fail(STRATA_ERROR_INVALID_ARGUMENT, "lights is NULL with a non-zero count");
     impl_->renderer->setSpotLights(lights, count);
 }
-void Engine::beginFrame(const StrataFrameDesc& desc) { impl_->renderer->beginFrame(desc); }
+void Engine::beginFrame(const StrataFrameDesc& desc) {
+    impl_->surface->frameStarting();
+    impl_->renderer->beginFrame(desc);
+}
 
 void Engine::submitPrimitives(const StrataRenderItem* items, size_t count) {
     if (count > 0 && items == nullptr) fail(STRATA_ERROR_INVALID_ARGUMENT, "items is NULL with a non-zero count");
