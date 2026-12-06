@@ -23,12 +23,14 @@ function PlaywrightBrowser(playwright, o = {}) {
       browser = await playwright.chromium.launch({ args });
       const base = spec.phone ? playwright.devices[o.phoneDevice || 'iPhone 13'] : { viewport: { width: 1280, height: 800 } };
       // "headless" in the tag keeps arcade from counting a smoke run as a play.
-      device = { ...base, userAgent: (base.userAgent || 'Mozilla/5.0') + ' ' + spec.userAgentTag };
+      // No tag (null): the device's own user agent, Playwright's when it has none.
+      device = spec.userAgentTag === null ? { ...base } : { ...base, userAgent: (base.userAgent || 'Mozilla/5.0') + ' ' + spec.userAgentTag };
+      const prefix = spec.consoleErrorPrefix === undefined ? 'console: ' : spec.consoleErrorPrefix;
       const context = await browser.newContext(device);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
-      page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(prefix + m.text()); });
       return { page, context, errors };
     },
     async newContext(init) {
