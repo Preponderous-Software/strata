@@ -297,14 +297,14 @@ private:
     bool videoInitialised_ = false;
     bool windowSurface_ = false;
     bool relativeMouse_ = false;
-    bool standIn_ = false;
+    bool standIn_ = false;  // a native hidden window standing in for headless
 #if defined(__EMSCRIPTEN__)
     // A resize waiting for the next frame (see resize).
     bool resizePending_ = false;
     int pendingWidth_ = 0;
     int pendingHeight_ = 0;
     int resizeFrame_ = 0;   // the fallback animation frame's id, 0 when none
-#endif  // a native hidden window standing in for headless
+#endif
     int width_ = 0;  // the stand-in's offscreen size (window surfaces ask SDL)
     int height_ = 0;
 };
