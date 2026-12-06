@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Lit shaders compile on Windows browsers again. ANGLE's Direct3D 11 backend
+  (what Chromium and Firefox use there) writes a helper for each run-time
+  index into a vector, and with two in one shader (`uCascadeSplits[cascade]`
+  in the sun shadows, `four[c]` in the clustered lights, both since 0.12.0)
+  it wrote the helper twice: `error X3003: redefinition of
+  'dyn_index_vec4_float4_int'`. Chromium lost the WebGL context on the first
+  lit draw and Firefox drew lit meshes black. The clustered-light list now
+  picks its component explicitly. No ABI change.
+
 ## 0.13.1
 
 The web kit gains `web/kit/strata-idbfs/`, the IndexedDB save flush that
