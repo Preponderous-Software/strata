@@ -16,6 +16,21 @@ engine or ABI change (the C ABI stays 1.21).
   them. `tests/web/strata_idbfs_js.cjs` checks the core with fakes, the
   adapters against their contracts and the layering, in Node; the wasm
   tarball carries it as `kit/strata-idbfs/`.
+- Web kit: `web/kit/smoke/`, the boilerplate of a game's browser smoke test
+  that each Strata game kept a copy of (Playwright passed in): the command
+  line, Chromium with SwiftShader and a `<game>-smoke headless` user agent,
+  page-error capture, `fail()` with a failure screenshot, `open()`,
+  `status()`, `until()`, `colourCount()`, the loading shell's checks
+  (`loaderChecks()`: without WebGL 2 the shell says why and a started
+  `.wasm` request is cancelled; `legacy` for pins before v0.10.0) and
+  `finish()`. Where the copies differed is an option, defaulting to what
+  most did. A pure core behind three ports (browser, artifacts, loader
+  probe), one adapter per port, `startSmoke()` to wire them.
+  `tests/web/strata_smoke_kit_js.cjs` checks it in Node (PNG fixtures,
+  fakes, the layering) and runs the real adapters against the kit example
+  in Chromium; the wasm tarball carries it as `kit/smoke/`.
+  `web/kit/testing/lib.cjs` takes its PNG decoder from `smoke/core/png.cjs`
+  (the same code, moved).
 
 ## 0.13.0
 
