@@ -286,7 +286,7 @@ jobs:
       - name: Grid relay page logic (Node, stubbed module)
         run: node tests/web/grid_relay_js.cjs
 
-      - name: Web kit save flush (Node, fake FS.syncfs)
+      - name: Web kit save flush (Node: the core on port fakes, the adapters, the layer check)
         run: node tests/web/strata_idbfs_js.cjs
 
       - name: Web kit smoke harness (Node fakes, then the real adapters in Chromium)
