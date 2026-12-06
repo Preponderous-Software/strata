@@ -61,6 +61,10 @@ public:
 
     virtual void drawableSize(int& width, int& height) const = 0;
     virtual void resize(int width, int height) = 0;
+    // Called as a frame starts (the first strata_poll_event or
+    // strata_begin_frame of it): a browser window surface applies a resize it
+    // put off until now. The others do nothing.
+    virtual void frameStarting() {}
     virtual void present() {}
 
     virtual const char* kind() const = 0;

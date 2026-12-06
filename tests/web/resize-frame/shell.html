@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>strata-resize-frame (WebGL 2)</title>
+<style>
+  body { margin: 0; background: #000; }
+  #stage { width: 320px; height: 200px; }
+  #tick { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
+  canvas#canvas { display: block; width: 100% !important; height: 100% !important; }
+</style>
+</head>
+<body>
+<div id="tick"></div>
+<div id="stage"><canvas id="canvas"></canvas></div>
+<script>
+  // tests/web/run_resize_frame.cjs drives this page. Like a Strata game's page,
+  // it passes the stage's size to the engine from a ResizeObserver
+  // (rf_resize: strata_resize). A second observer, created after it, runs
+  // next, just before the browser paints, and records what the canvas then
+  // holds: a canvas whose size was set and not drawn since is clear (black).
+  // And in every frame, a third observer (on #tick, whose width a
+  // requestAnimationFrame loop flips each frame) samples the canvas at the
+  // same point, to catch a canvas cleared after the frame drew.
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('canvas');
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 4;
+  const g = probe.getContext('2d', { willReadFrequently: true });
+  window.rf = { resizes: [], probes: [], painted: 0, blankPainted: [] };
+  const sample = () => {
+    g.clearRect(0, 0, 4, 4);
+    g.drawImage(canvas, 0, 0, 4, 4);
+    const p = g.getImageData(2, 2, 1, 1).data;
+    return { canvas: [canvas.width, canvas.height], pixel: [p[0], p[1], p[2], p[3]] };
+  };
+  var Module = {
+    canvas,
+    print: (text) => console.log(text),
+    printErr: (text) => console.log(text),
+    onRuntimeInitialized: () => {
+      new ResizeObserver(() => {
+        const w = stage.clientWidth, h = stage.clientHeight;
+        const status = Module._rf_resize(w, h);
+        const d = Module._rf_drawable();
+        rf.resizes.push({ w, h, status, drawable: [d >> 16, d & 0xffff] });
+      }).observe(stage);
+      new ResizeObserver(() => rf.probes.push(sample())).observe(stage);
+      const tick = document.getElementById('tick');
+      new ResizeObserver(() => {
+        if (rf.stopped) return;
+        const s = sample();
+        rf.painted++;
+        if (s.pixel[2] < 200) rf.blankPainted.push(s);  // the clear colour's blue is 230
+      }).observe(tick);
+      const flip = () => requestAnimationFrame(() => { tick.style.width = tick.offsetWidth === 1 ? '2px' : '1px'; flip(); });
+      flip();
+      window.rfReady = true;
+    },
+    onAbort: (what) => { window.rfAbort = String(what); },
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

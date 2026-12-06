@@ -808,7 +808,9 @@ STRATA_API StrataStatus strata_frame_seconds(StrataEngine* engine, double* out_s
 STRATA_API int32_t strata_is_driven(const StrataEngine* engine);
 
 STRATA_API StrataStatus strata_get_drawable_size(const StrataEngine* engine, int32_t* width, int32_t* height);
-/* Headless and host-context surfaces: sets the drawable size. Window: resizes the window. */
+/* Headless and host-context surfaces: sets the drawable size. Window: resizes the window
+ * (in a browser, the canvas takes the new size when the next frame starts, so that it
+ * is never shown cleared; strata_get_drawable_size reports the new size at once). */
 STRATA_API StrataStatus strata_resize(StrataEngine* engine, int32_t width, int32_t height);
 
 STRATA_API StrataStatus strata_set_camera(StrataEngine* engine, const StrataCamera* camera);

@@ -144,6 +144,18 @@ per callback instead: `emscripten_set_main_loop_arg` (as the demo does), or
 `requestAnimationFrame` in JavaScript calling an exported function. Present is
 a no-op in a browser: the canvas is shown when the callback returns.
 
+Resizing a window surface (`strata_resize`) does not change the canvas at
+once. Setting a canvas's size clears it, and pages resize from a
+`ResizeObserver`, which runs after the frame's `requestAnimationFrame`
+callbacks, so a canvas resized there is painted cleared (black) for a frame
+until the next one draws. The engine therefore sets the canvas's size when its
+next frame starts (the first `strata_poll_event` or `strata_begin_frame` of
+it), in the callback that then draws it; meanwhile the browser shows the last
+frame, scaled. `strata_get_drawable_size` reports the new size at once, and
+the frame's `strata_poll_event` returns the `STRATA_EVENT_RESIZED`, as before.
+If no frame comes (a paused main loop), the next animation frame sets the
+size. A page needs no change: it calls `strata_resize` from wherever it did.
+
 ## The web kit
 
 `web/kit/` is a shell for pages that embed one Strata scene in the page's own
@@ -445,6 +457,7 @@ attempt.
 | The web kit | `web/kit/build-kit.sh web/kit/example/kit.conf` (with `KIT_OUT`, `STRATA_LIB`, `STRATA_INCLUDE`), then `node web/kit/testing/smoke.cjs <url> out --context-loss` | none: the checks are behavioural |
 | The grid relay | `web/kit/build-kit.sh web/kit/grid-relay/kit.conf` (as above), then `node tests/web/run_grid_relay.cjs <kit-out> tests/web/grid-relay out` | `tests/web/grid-relay/*.desktop.png`: desktop stills of the recorded scenes |
 | The save flush | `node tests/web/strata_idbfs_js.cjs` (Node: the core against fakes of its ports (one more flush for saves during a flush, the note only after the last one, errors, no overlap), each adapter against its port's contract, and the layering: the core touches no FS, DOM or console and uses no adapter, one thing per file, shown to fail on planted violations) | none |
+| Resizing from a `ResizeObserver` | `node tests/web/run_resize_frame.cjs build-web` (headless Chromium, at a device pixel ratio of 1 and 2: `strata-resize-frame`, a window surface whose page resizes it from a `ResizeObserver` as the games do; the canvas is never cleared when the browser paints, the drawable size is new at once, the canvas and the `STRATA_EVENT_RESIZED` follow on the next frame, and a paused main loop still resizes) | none: the checks are behavioural |
 | The smoke harness | `node tests/web/strata_smoke_kit_js.cjs [--url <page> --engine <name>]` (Node: the PNG decoder on fixtures in `tests/web/smoke-kit/` (every row filter, RGB, RGBA, greyscale, a real Chromium screenshot), the core with a fake clock, the loader verdicts word for word, the composition root against fakes of its ports, each adapter against its port's contract, and the layering, which is also run on planted violations; with `--url`, the real adapters in Chromium against a page behind the loading shell, the kit example in CI) | none: the checks are behavioural |
 
 `run_goldens.cjs` needs Playwright (`npm install --prefix tests/web

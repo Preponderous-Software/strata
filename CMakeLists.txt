@@ -339,6 +339,19 @@ if(STRATA_BUILD_TESTS)
         add_test(NAME strata-drive-e2e COMMAND strata-drive-e2e)
         set_tests_properties(strata-drive-e2e PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+    if(EMSCRIPTEN AND STRATA_WITH_SDL)
+        # A window surface on a canvas resized from a ResizeObserver, as the
+        # games resize theirs: tests/web/run_resize_frame.cjs checks in
+        # headless Chromium that the canvas is never shown cleared.
+        add_executable(strata-resize-frame tests/web/resize-frame/main.cpp)
+        target_link_libraries(strata-resize-frame PRIVATE strata)
+        strata_set_warnings(strata-resize-frame)
+        set_target_properties(strata-resize-frame PROPERTIES SUFFIX ".html")
+        target_link_options(strata-resize-frame PRIVATE ${STRATA_WEB_LINK_OPTIONS}
+            "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/web/resize-frame/shell.html")
+        set_property(TARGET strata-resize-frame APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/web/resize-frame/shell.html")
+    endif()
     if(NOT EMSCRIPTEN)
         # A headless engine drawing into the caller's buffer with injected
         # input (examples/embed-offscreen, run with --check). Skipped (77)
