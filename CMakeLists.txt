@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(strata
-    VERSION 0.13.2
+    VERSION 0.13.3
     DESCRIPTION "A small C++17 engine for two simulation games"
     LANGUAGES C CXX)
 

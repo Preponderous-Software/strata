@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.13.3
+
+A browser canvas is no longer painted black for a frame when it is resized:
+the engine's window surface (`strata_resize`) and the web kit's `strata-kit.js`
+both size it in the frame that draws it. The web kit also takes over the
+vendoring script (`update.sh`) and its check that each game copied, and its
+smoke harness gains options for pages that differ from the first games.
+`tools/release.sh` runs the release steps. No ABI change (the C ABI stays 1.21).
 
 - Web kit: `strata-kit.js` no longer shows a cleared (black) canvas for a
   frame when the canvas's size changes after the kit's frame has drawn
