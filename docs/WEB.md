@@ -171,6 +171,18 @@ from `v0.7.0` on (older tarballs have no `kit/`):
 | `example/` | The smallest host: six pickable pillars. CI builds it with `build-kit.sh` against its own `libstrata.a` and runs the smoke test on it |
 | `grid-relay/` | A ready-made scene for games whose code cannot call Strata (Python under pygbag): the page hands it a grid scene (board, pieces per tick, HUD, view) as versioned binary messages, it draws what desktop Strata draws for the same scene and hands keys, mouse, touch and resizes back. Format, page API and input in its [WIRE.md](../web/kit/grid-relay/WIRE.md). CI builds it and checks it against desktop stills of the same scene |
 
+Two more files in `web/kit/` are for the games' own repositories, not the
+tarball: `update.sh` vendors a game's Strata web files at pinned versions
+(`web/strata-kit/PIN`, `SOURCES`, `patches/`) and `check-strata-web.sh` is its
+read-only CI step (`update.sh --check`). A game vendors both through its own
+`SOURCES`, so `--check` fails when its copy is not the pinned one. Moving the
+pin (`update.sh <tag or sha>`, which the scheduled Strata bump runs) also turns
+a `Preponderous-Software/strata@<sha>:<path>` line into `strata:<path>` when
+`<sha>` is in the new pin's history and the file is byte-identical there, and
+lists every line it leaves on stdout as `KEPT-PIN <local path> <source>
+changed|not-ancestor|gone` (a re-pinned one as `REPINNED ...`).
+`tests/web/kit_update_sh.sh` tests it against a local fake Strata.
+
 ### A host in three parts
 
 The C++ side includes the header once with `STRATA_KIT_MAIN` defined and

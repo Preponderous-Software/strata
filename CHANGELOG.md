@@ -10,6 +10,16 @@
   commands: `prep` moves the version, `pin` pins a green CI run's libraries in
   `KNOWN_RELEASES`, and `tag` checks `main` and prints the tag commands (the
   owner tags). Tooling only; no library change.
+- Web kit: `web/kit/update.sh` and `web/kit/check-strata-web.sh`, the
+  vendoring script and its CI check that each game kept an identical copy
+  of, now live here; a game vendors them through its `SOURCES` like any
+  other kit file. Moving the pin also re-pins a
+  `Preponderous-Software/strata@<sha>:<path>` line to `strata:<path>` when
+  the file is unchanged at the new pin (in its history, same bytes), and
+  lists the lines it leaves (`KEPT-PIN ... changed|not-ancestor|gone`) for
+  the bump's pull request. A changed vendored file is now replaced by a
+  rename, so the script can replace its own vendored copy while running.
+  `tests/web/kit_update_sh.sh` covers both. No engine or ABI change.
 
 ## 0.13.2
 
