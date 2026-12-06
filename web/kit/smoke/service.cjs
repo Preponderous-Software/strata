@@ -36,6 +36,8 @@
 //
 //   game              the page's globals: window[game] (with .status(), a
 //                     JSON string) and window[game + 'Status']   (required)
+//   statusGlobal      the second global open() waits for, when a page names
+//                     it differently (game + 'Status')
 //   engine            the engine files' name, <engine>.js and .wasm (game)
 //   userAgentTag      appended to the user agent (game + '-smoke headless')
 //   usage             the usage line ('usage: smoke.cjs <url> <out-dir> [--phone]')
@@ -82,6 +84,7 @@ async function startSmoke(options, deps = {}) {
   const exit = deps.exit || ((code) => process.exit(code));
   const now = deps.now || Date.now;
   const engine = o.engine || o.game;
+  const statusGlobal = o.statusGlobal || o.game + 'Status';
 
   const args = parseArgs(o.argv || process.argv.slice(2), o.usage);
   if (args.error) {
@@ -118,7 +121,7 @@ async function startSmoke(options, deps = {}) {
       await page.goto(args.url, { waitUntil: 'commit' });
     }
     try {
-      await page.waitForFunction((g) => window[g] && window[g + 'Status'], o.game, { timeout: o.readyTimeoutMs });
+      await page.waitForFunction(([g, st]) => window[g] && window[st], [o.game, statusGlobal], { timeout: o.readyTimeoutMs });
     } catch (e) {
       await fail('the game never became ready' + (o.readyFailSaysReload && reload ? ' after a reload' : '') + ': ' + errors.join(' | '));
     }

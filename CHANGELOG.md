@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `web/kit/smoke/`: a `statusGlobal` option names the second global `open()`
+  waits for, for a page whose status global is not `<game>Status`
+  (ghost-lights: `ghostStatus`). The default is unchanged. Web kit only; no
+  library change.
 - `tools/release.sh prep|pin|tag`, the CONTRIBUTING release steps as
   commands: `prep` moves the version, `pin` pins a green CI run's libraries in
   `KNOWN_RELEASES`, and `tag` checks `main` and prints the tag commands (the
