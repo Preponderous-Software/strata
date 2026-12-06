@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Web kit: `web/kit/strata-idbfs.js` (`window.StrataIdbfs`), the IndexedDB
+  save flush Kindling, Atman, Familiar and Sisyphus each kept a copy of in
+  their page: one `FS.syncfs(false)` at a time, saves during a flush cost
+  exactly one more, and the page's note ("Saved in this browser" / "Could
+  not store the save in this browser") speaks only for a flush with no save
+  queued behind it. `tests/web/strata_idbfs_js.cjs` checks it in Node with a
+  fake `FS.syncfs`; the wasm tarball carries it as `kit/strata-idbfs.js`.
+
 ## 0.13.0
 
 A new module, `modules/blobsave`, carries the binary save container that
