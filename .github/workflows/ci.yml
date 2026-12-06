@@ -286,6 +286,9 @@ jobs:
       - name: Grid relay page logic (Node, stubbed module)
         run: node tests/web/grid_relay_js.cjs
 
+      - name: Web kit save flush (Node, fake FS.syncfs)
+        run: node tests/web/strata_idbfs_js.cjs
+
       - name: Grid relay against desktop stills, versioning and input
         run: node tests/web/run_grid_relay.cjs build-web/grid-relay tests/web/grid-relay golden-out/grid-relay
 
@@ -297,6 +300,7 @@ jobs:
           # The web kit (docs/WEB.md, "The web kit"): its sources, not a build.
           cp web/kit/strata_kit.h web/kit/strata-kit.js web/kit/strata-loader.js web/kit/build-kit.sh \
             web/kit/ci-snippet.yml dist-web/kit/
+          cp -r web/kit/strata-idbfs dist-web/kit/
           cp web/kit/testing/*.cjs dist-web/kit/testing/
           cp web/kit/example/main.cpp web/kit/example/index.html web/kit/example/kit.conf dist-web/kit/example/
           cp web/kit/grid-relay/main.cpp web/kit/grid-relay/relay.h web/kit/grid-relay/grid-relay.js \
@@ -442,6 +446,8 @@ jobs:
         run: |
           mkdir unpacked-web && tar -C unpacked-web -xzf assets/strata-*-wasm32-emscripten.tar.gz
           for f in kit/strata_kit.h kit/strata-kit.js kit/strata-loader.js kit/build-kit.sh kit/ci-snippet.yml \
+                   kit/strata-idbfs/core.js kit/strata-idbfs/service.js kit/strata-idbfs/adapters/emscripten-idbfs-sync.js \
+                   kit/strata-idbfs/adapters/dom-save-note.js kit/strata-idbfs/adapters/console-save-log.js \
                    kit/testing/smoke.cjs kit/testing/capture.cjs kit/testing/lib.cjs kit/example/main.cpp; do
             if [ ! -f "unpacked-web/$f" ]; then echo "::error::$f is missing from the wasm tarball"; exit 1; fi
           done
