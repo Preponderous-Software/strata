@@ -147,6 +147,9 @@ jobs:
           python3 --version
           python3 -m unittest discover -s tests/python -v
 
+      - name: Release script (tools/release.sh prep/pin/tag, fake gh, no network)
+        run: bash tests/tools/release_test.sh
+
       - name: C# primitives harness (skeleton exit criterion)
         run: |
           mkdir -p golden-out/csharp

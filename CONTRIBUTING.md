@@ -97,6 +97,26 @@ On the tag, the same step runs with `--require` and fails the workflow before
 the release job if an entry is missing or differs, so no release ships a
 binding that cannot load it.
 
+`tools/release.sh` runs these steps (`gh` signed in; it never tags):
+
+- `tools/release.sh prep <version>` moves the version in `CMakeLists.txt`,
+  `bindings/python/pyproject.toml`, `bindings/python/strata/__init__.py` and
+  `web/kit/example/kit.conf`, and turns `CHANGELOG.md`'s `## Unreleased` into
+  `## <version>` (or adds that heading). It writes no prose: the CHANGELOG
+  text and README.md's Status paragraph are written by hand. It refuses a dirty
+  tree or a version that does not move forward, and commits nothing.
+- `tools/release.sh pin <version>` (step 2) takes the `release-assets`
+  `SHA256SUMS` of the latest successful `ci.yml` run for the branch's HEAD,
+  pins it, shows the diff and commits `_loader.py`; arguments after the
+  version go to `git commit` (`-m "Co-Authored-By: ..."`, say). It refuses a
+  HEAD with no green run.
+- `tools/release.sh tag <version>`, after the merge, checks that `main` is at
+  the version, that its `ci.yml` push run is green and that its libraries pass
+  `known_releases.py check --require` against `main`'s binding, then prints the
+  `git tag -a` and `git push` commands for the owner.
+
+`tests/tools/release_test.sh` tests all three against a fake `gh`.
+
 ## Licence
 
 By contributing you agree that your contribution is licensed under the MIT
