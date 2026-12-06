@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `tools/release.sh prep|pin|tag`, the CONTRIBUTING release steps as
+  commands: `prep` moves the version, `pin` pins a green CI run's libraries in
+  `KNOWN_RELEASES`, and `tag` checks `main` and prints the tag commands (the
+  owner tags). Tooling only; no library change.
+
 ## 0.13.2
 
 Lit shaders compile again on Windows browsers (ANGLE's Direct3D 11 backend),
