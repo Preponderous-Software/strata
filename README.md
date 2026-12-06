@@ -101,7 +101,8 @@ taken from the project itself.
 
 ## Status
 
-`v0.13.0` adds `modules/blobsave`, the small games' binary save container
+`v0.13.1` adds the web kit's `strata-idbfs`, the IndexedDB save flush the
+small games each copied (no engine or ABI change). `v0.13.0` added `modules/blobsave`, the small games' binary save container
 with an atomic, flushed-to-disk save slot that keeps the previous save, and web kit 1.4 (the
 camera's screen basis, camera-facing glyph planes, a pan that follows the
 pointer, labels that keep clear of page UI); no ABI change. `v0.12.1` made a
