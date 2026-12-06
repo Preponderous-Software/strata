@@ -65,7 +65,7 @@ from ._abi import (
 )
 from ._loader import KNOWN_RELEASES, StrataLoadError, fetch_release, open_library, resolve_library_path
 
-__version__ = "0.13.0"
+__version__ = "0.13.1"
 
 __all__ = _abi.__all__ + [
     "Engine",

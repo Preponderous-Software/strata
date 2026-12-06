@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.13.1
+
+The web kit gains `web/kit/strata-idbfs/`, the IndexedDB save flush that
+Kindling, Atman, Familiar and Sisyphus each kept a copy of in their page. No
+engine or ABI change (the C ABI stays 1.21).
 
 - Web kit: `web/kit/strata-idbfs/` (`window.StrataIdbfs`), the IndexedDB
   save flush Kindling, Atman, Familiar and Sisyphus each kept a copy of in
