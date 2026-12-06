@@ -309,6 +309,9 @@ jobs:
       - name: A canvas resized from a ResizeObserver is never shown cleared
         run: node tests/web/run_resize_frame.cjs build-web
 
+      - name: A strata-kit.js canvas resized after its frame is never shown cleared
+        run: node tests/web/run_kit_resize_frame.cjs build-web/kit-example
+
       - name: Stage web build
         if: always()
         run: |
