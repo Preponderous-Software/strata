@@ -202,8 +202,25 @@ async function serviceChecks() {
   check(same(h.browser.started, { phone: false, userAgentTag: 'kindling-smoke headless' }) && s.url === 'http://g/' && s.outDir === 'out' && !s.phone,
     'service: starts a desktop page tagged "<game>-smoke headless"');
   await s.open();
-  check(same(h.page.calls, [['goto', 'http://g/', { waitUntil: 'commit' }], ['waitForFunction', 'kindling', { timeout: 90000 }]]),
+  check(same(h.page.calls, [['goto', 'http://g/', { waitUntil: 'commit' }], ['waitForFunction', ['kindling', 'kindlingStatus'], { timeout: 90000 }]]),
     'service: open() goes to the url (waiting for commit only) and waits 90 s for window.<game> and <game>Status');
+
+  // statusGlobal: a page whose second global is not <game>Status (ghost-lights: ghostStatus).
+  h = harness({});
+  s = await startSmoke({ game: 'ghostLights', statusGlobal: 'ghostStatus', argv }, h.deps);
+  await s.open();
+  const wf = h.page.calls.find((c) => c[0] === 'waitForFunction');
+  check(same(wf[1], ['ghostLights', 'ghostStatus']), 'service: statusGlobal names the second global open() waits for');
+  {
+    // The wait's own predicate, run against stand-in windows.
+    const src = require('fs').readFileSync(require('path').join(KIT, 'service.cjs'), 'utf8');
+    const m = /waitForFunction\((\(\[g, st\]\) => [^,]+),/.exec(src);
+    check(!!m, 'service: the ready predicate is found');
+    const pred = new Function('window', 'return ' + m[1]);
+    check(!!pred({ ghostLights: {}, ghostStatus: {} })(['ghostLights', 'ghostStatus']), 'service: ready when both globals exist');
+    check(!pred({ ghostLights: {} })(['ghostLights', 'ghostStatus']), 'service: not ready without the status global');
+    check(!pred({ ghostLights: {}, ghostLightsStatus: {} })(['ghostLights', 'ghostStatus']), 'service: statusGlobal replaces <game>Status');
+  }
 
   h = harness({});
   s = await startSmoke({ game: 'g', argv }, h.deps);
