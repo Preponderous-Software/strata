@@ -20,7 +20,8 @@
    What it does for the page:
 
    - Sizes the drawing buffer to the canvas's CSS size times the device pixel
-     ratio, capped (dprCap), on every frame and on ResizeObserver. A canvas
+     ratio, capped (dprCap), at the start of every frame (and on
+     ResizeObserver while no loop draws, so it is never shown cleared). A canvas
      with no CSS size of its own has it pinned, once, at its first displayed
      size (with a console warning), so the buffer cannot feed back into it.
    - Adaptive quality: when frames average over slowMs, first lowers the
@@ -148,7 +149,15 @@
         if (kit.ready) mod._sk_resize(w, h);
       }
     };
-    if (typeof ResizeObserver === "function") new ResizeObserver(() => kit.resize()).observe(canvas);
+    // Setting the buffer's size clears it, and a ResizeObserver runs after the
+    // frame's requestAnimationFrame callbacks, so a canvas sized from one is
+    // painted cleared (black) for a frame. While the loop runs, the frame
+    // that draws sizes it (loop() calls kit.resize() first), and until then
+    // the browser shows the last frame, scaled. With no loop to draw (not
+    // started, ?drive=1, context lost), the observer sizes it at once.
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => { if (!kit.running || kit.lost) kit.resize(); }).observe(canvas);
+    }
 
     kit.resize();
     const sel = mod.stringToNewUTF8("#" + canvas.id);

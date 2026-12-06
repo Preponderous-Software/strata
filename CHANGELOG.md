@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Web kit: `strata-kit.js` no longer shows a cleared (black) canvas for a
+  frame when the canvas's size changes after the kit's frame has drawn
+  (from a page's later `requestAnimationFrame` callback or its own
+  `ResizeObserver`). Its `ResizeObserver` set the drawing buffer's size,
+  which clears it, after the frame had drawn; while the loop runs, the
+  buffer is now sized only at the start of the frame that draws it, and
+  with no loop (before `start()`, `?drive=1`, a lost context) the observer
+  still sizes it at once. A game takes it by re-pinning `web/strata-kit/`
+  (`update.sh`); no page change. `tests/web/run_kit_resize_frame.cjs`
+  checks it in headless Chromium at a device pixel ratio of 1 and 2.
 - Browser: a window surface resized from a `ResizeObserver` is no longer
   painted black for a frame. Setting a canvas's size clears it, and a
   `ResizeObserver` runs after the frame's `requestAnimationFrame` callbacks,

@@ -341,6 +341,16 @@ Rules the kit keeps, which a hand-written shell tends to lose:
   showed and warns in the console (`kit.cssPinned`); give it a CSS size to
   keep it responsive. The smoke test checks that an unstyled canvas at DPR 2
   keeps its size over a run of frames.
+- **The frame that draws sizes the buffer.** Setting a canvas's size clears
+  it, and a `ResizeObserver` runs after the frame's `requestAnimationFrame`
+  callbacks, so a buffer sized from one is painted cleared (black) for a
+  frame whenever the canvas's size changes after the kit's frame has drawn
+  (from a later `requestAnimationFrame` callback or the page's own
+  `ResizeObserver`). While its loop runs, the kit sizes the buffer only at
+  the start of each frame, before drawing; until then the browser shows the
+  last frame, scaled. With no loop (before `start()`, under `?drive=1`, with
+  the context lost) its `ResizeObserver` sizes it at once, as before.
+  `tests/web/run_kit_resize_frame.cjs` checks it.
 - **One gesture, at most one tap.** A gesture runs from the first pointer
   down to the last pointer up, and calls `onTap` once, on that last
   pointer-up, only if exactly one pointer was down in it and it moved under
@@ -458,6 +468,7 @@ attempt.
 | The grid relay | `web/kit/build-kit.sh web/kit/grid-relay/kit.conf` (as above), then `node tests/web/run_grid_relay.cjs <kit-out> tests/web/grid-relay out` | `tests/web/grid-relay/*.desktop.png`: desktop stills of the recorded scenes |
 | The save flush | `node tests/web/strata_idbfs_js.cjs` (Node: the core against fakes of its ports (one more flush for saves during a flush, the note only after the last one, errors, no overlap), each adapter against its port's contract, and the layering: the core touches no FS, DOM or console and uses no adapter, one thing per file, shown to fail on planted violations) | none |
 | Resizing from a `ResizeObserver` | `node tests/web/run_resize_frame.cjs build-web` (headless Chromium, at a device pixel ratio of 1 and 2: `strata-resize-frame`, a window surface whose page resizes it from a `ResizeObserver` as the games do; the canvas is never cleared when the browser paints, the drawable size is new at once, the canvas and the `STRATA_EVENT_RESIZED` follow on the next frame, and a paused main loop still resizes) | none: the checks are behavioural |
+| Resizing a kit page | `node tests/web/run_kit_resize_frame.cjs build-web/kit-example` (headless Chromium, at a device pixel ratio of 1 and 2: the kit example's scene through this tree's `strata-kit.js`, in a stage resized from a later `requestAnimationFrame` callback, from the page's own `ResizeObserver` and from a task; the canvas is never cleared when the browser paints, the buffer and the engine follow on the next frames, and under `?drive=1` the kit's `ResizeObserver` still sizes the buffer) | none: the checks are behavioural |
 | The smoke harness | `node tests/web/strata_smoke_kit_js.cjs [--url <page> --engine <name>]` (Node: the PNG decoder on fixtures in `tests/web/smoke-kit/` (every row filter, RGB, RGBA, greyscale, a real Chromium screenshot), the core with a fake clock, the loader verdicts word for word, the composition root against fakes of its ports, each adapter against its port's contract, and the layering, which is also run on planted violations; with `--url`, the real adapters in Chromium against a page behind the loading shell, the kit example in CI) | none: the checks are behavioural |
 
 `run_goldens.cjs` needs Playwright (`npm install --prefix tests/web

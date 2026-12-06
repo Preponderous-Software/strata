@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>strata-kit resize frame</title>
+<style>
+  body { margin: 0; background: #000; }
+  #tick { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
+  #outer { width: 320px; height: 200px; }
+  #stage { width: 320px; height: 200px; }
+  #view { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="tick"></div>
+<div id="outer"></div>
+<div id="stage"><canvas id="view"></canvas></div>
+<script src="strata-kit.js"></script>
+<script src="example.js"></script>
+<script>
+  "use strict";
+  // tests/web/run_kit_resize_frame.cjs drives this page: the kit example's
+  // scene behind strata-kit.js, in a stage whose size the test changes three
+  // ways, as pages do: from a requestAnimationFrame callback that runs after
+  // the kit's, from the page's own ResizeObserver (on #outer, whose size it
+  // copies to the stage), and from a task between frames. Observers created
+  // after the kit's record what the canvas holds just before the browser
+  // paints: one on the canvas, at every resize, and one on #tick (whose width
+  // a requestAnimationFrame loop flips each frame), in every frame. A canvas
+  // whose size was set and not drawn since is cleared (black: the kit's
+  // context has no alpha).
+  const stage = document.getElementById("stage");
+  const outer = document.getElementById("outer");
+  const canvas = document.getElementById("view");
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 4;
+  const g = probe.getContext("2d", {willReadFrequently: true});
+  window.kr = {probes: [], painted: 0, blankPainted: [], pending: null};
+  const sample = () => {
+    g.drawImage(canvas, 0, 0, 4, 4);
+    const d = g.getImageData(0, 0, 4, 4).data;
+    let lit = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 8) lit++;
+    return {canvas: [canvas.width, canvas.height], lit};
+  };
+  // The page's own observer: #outer's size becomes the stage's.
+  new ResizeObserver(() => {
+    stage.style.width = outer.style.width || "";
+    stage.style.height = outer.style.height || "";
+  }).observe(outer);
+  // Sets the stage's size in a requestAnimationFrame callback that runs after
+  // the kit's (this loop starts after kit.start, so it is queued after it).
+  const late = () => requestAnimationFrame(() => {
+    if (kr.pending) {
+      stage.style.width = kr.pending[0] + "px";
+      stage.style.height = kr.pending[1] + "px";
+      kr.pending = null;
+    }
+    late();
+  });
+  createKitExample({locateFile: (p) => p, print: (t) => console.log(t), printErr: (t) => console.log(t)}).then((mod) => {
+    window.kit = StrataKit.create({module: mod, canvas, camera: {yaw: 0.9, pitch: 0.55, dist: 18, tx: 0, ty: 0.8, tz: 0},
+      idleOrbit: false});
+    kit.setSun(Date.UTC(2026, 5, 21, 15, 0, 0) / 1000, 40, -105);
+    new ResizeObserver(() => kr.probes.push(sample())).observe(canvas);
+    const tick = document.getElementById("tick");
+    new ResizeObserver(() => {
+      if (kr.stopped) return;
+      const s = sample();
+      kr.painted++;
+      if (!s.lit) kr.blankPainted.push(s);
+    }).observe(tick);
+    const flip = () => requestAnimationFrame(() => { tick.style.width = tick.offsetWidth === 1 ? "2px" : "1px"; flip(); });
+    flip();
+    kit.start();
+    late();
+    if (kit.driven) kit.drive(0);
+    window.krReady = true;
+  }, (e) => { window.krAbort = String(e); });
+</script>
+</body>
+</html>
