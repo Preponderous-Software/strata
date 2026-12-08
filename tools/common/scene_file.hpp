@@ -49,6 +49,11 @@
 //   mesh_hidden                   (ABI 1.19: the current mesh is hidden with strata_set_mesh_visible once added)
 //   mesh_transform <tx ty tz> <tilt axis x y z> <tilt_deg> <spin_deg> <scale>
 //                                 (model = translate * rotate(tilt axis) * rotate(+Y, spin) * scale)
+//   mesh_instances <max>          (ABI 1.22: the current mesh is added with strata_add_instanced_mesh,
+//                                  room for max instances)
+//   instance <tx ty tz> <tilt axis x y z> <tilt_deg> <spin_deg> <scale> <tint r g b>
+//                                 (ABI 1.22: one instance of the current instanced mesh, its matrix built
+//                                  as mesh_transform's; all are set with strata_set_mesh_instances)
 //   sun date <YYYY-MM-DD> <HH:MM> <utc_offset_hours> <latitude> <longitude>
 //                                 (ABI 1.6: places the sun with strata_solar_position)
 //   ambient <tint r g b> <lift r g b>
@@ -111,6 +116,8 @@ struct SceneMesh {
     bool hasMaterial = false;  // ABI 1.20: strata_set_mesh_material after it is added
     StrataMaterial material{};  // textures are filled in by name when it is added
     std::string emissiveTexture, normalTexture;
+    uint32_t maxInstances = 0;  // ABI 1.22: > 0 for strata_add_instanced_mesh
+    std::vector<StrataMeshInstance> instances;  // ABI 1.22
     bool hasTransform = false;
     float transform[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     bool textured() const { return !uvs.empty() || !texture.empty() || unlit || translucent || flat; }

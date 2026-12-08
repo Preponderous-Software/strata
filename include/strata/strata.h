@@ -109,9 +109,11 @@
  *        encode (strata_set_color_output)
  *   1.21 clustered light culling for many lights (strata_set_light_culling,
  *        STRATA_LIGHT_CULLING_*, STRATA_MAX_CLUSTERED_LIGHTS, StrataLightStats,
- *        strata_get_light_stats) */
+ *        strata_get_light_stats)
+ *   1.22 instanced meshes (StrataMeshInstance, strata_add_instanced_mesh,
+ *        strata_set_mesh_instances, STRATA_MAX_MESH_INSTANCES) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 21u
+#define STRATA_ABI_MINOR 22u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -557,6 +559,20 @@ typedef struct StrataMaterial {
     float normal_scale;         /* finite: scales the normal map's x and y; 1 as stored */
     uint32_t flags;             /* STRATA_MATERIAL_*; any other bit is rejected */
 } StrataMaterial;
+/* ABI 1.22. The most instances one instanced mesh may hold. */
+#define STRATA_MAX_MESH_INSTANCES 1048576
+
+/* ABI 1.22. One copy of an instanced mesh (strata_add_instanced_mesh). Its
+ * matrix places the mesh's model-space positions, before the mesh's own model
+ * matrix (strata_set_mesh_transform, the identity unless set), so a copy is
+ * drawn at mesh_model * model * position; normals follow through the inverse
+ * transpose of both. The tint multiplies the vertex colours (and the texture)
+ * of that copy; its alpha is ignored, since instanced meshes are opaque.
+ * 80 bytes, the layout the GPU reads, so a host's array is copied as is. */
+typedef struct StrataMeshInstance {
+    float model[16]; /* column-major, finite, upper 3x3 invertible */
+    float tint[4];   /* linear RGB multipliers, finite and >= 0 (1, 1, 1 keeps the colours); alpha ignored */
+} StrataMeshInstance;
 
 /* ------------------------------------------------------------------ picking */
 
@@ -732,7 +748,8 @@ enum {
     STRATA_STRUCT_WIDE_LINE_VERTEX = 17, /* ABI 1.13 */
     STRATA_STRUCT_MATERIAL = 18,         /* ABI 1.20 */
     STRATA_STRUCT_SPOT_LIGHT = 19,       /* ABI 1.20 */
-    STRATA_STRUCT_LIGHT_STATS = 20       /* ABI 1.21 */
+    STRATA_STRUCT_LIGHT_STATS = 20,      /* ABI 1.21 */
+    STRATA_STRUCT_MESH_INSTANCE = 21     /* ABI 1.22 */
 };
 
 /* Field ids for strata_struct_field_offset(STRATA_STRUCT_RENDER_ITEM, ...). */
@@ -1016,6 +1033,33 @@ STRATA_API StrataStatus strata_set_mesh_visible(StrataEngine* engine, uint32_t i
  * STRATA_ERROR_INVALID_ARGUMENT and changes nothing. Changing a material
  * uploads nothing. */
 STRATA_API StrataStatus strata_set_mesh_material(StrataEngine* engine, uint32_t id, const StrataMaterial* material);
+/* ABI 1.22. Adds one mesh that is drawn many times: a copy of `mesh`, as
+ * strata_add_textured_mesh takes it (the same validation, texture and
+ * STRATA_MESH_UNLIT, STRATA_MESH_COLORS_RGBA and STRATA_MESH_FLAT_NORMALS),
+ * uploaded once, plus room for max_instances StrataMeshInstance copies
+ * (1..STRATA_MAX_MESH_INSTANCES, 80 bytes each on the GPU). It counts as one
+ * of the STRATA_MAX_MESHES, gets an ordinary id (strata_remove_mesh,
+ * strata_set_mesh_transform and strata_set_mesh_visible work on it as a
+ * whole) and starts with no instances, drawing nothing until
+ * strata_set_mesh_instances. Every pass that draws meshes draws all its
+ * instances in one instanced draw call: the opaque pass, every shadow cascade
+ * and every point-light cube face. STRATA_MESH_TRANSLUCENT is
+ * STRATA_ERROR_INVALID_ARGUMENT (instances are not sorted back to front).
+ * strata_raycast_meshes does not test instanced meshes; see there. On any
+ * error nothing changes. A 1.0 to 1.21 library does not export this; check
+ * strata_abi_minor() >= 22 first. */
+STRATA_API StrataStatus strata_add_instanced_mesh(StrataEngine* engine, const StrataTexturedMesh* mesh,
+                                                  uint32_t max_instances, uint32_t* out_id);
+/* ABI 1.22. Replaces every instance of an instanced mesh with `count` copies
+ * from `instances` (copied during the call; NULL is allowed when count is 0,
+ * which draws nothing). count must be at most the mesh's max_instances. Every
+ * instance is validated before any changes: a non-finite or singular matrix,
+ * a non-finite or negative tint, a count over the capacity, an unknown id or
+ * a mesh not made by strata_add_instanced_mesh is
+ * STRATA_ERROR_INVALID_ARGUMENT and the old instances stay. The upload is
+ * count * 80 bytes; nothing else is re-sent. */
+STRATA_API StrataStatus strata_set_mesh_instances(StrataEngine* engine, uint32_t id,
+                                                  const StrataMeshInstance* instances, uint32_t count);
 
 /* ABI 1.8. Casts a ray against every static mesh (strata_add_mesh and
  * strata_add_textured_mesh, unlit ones included) with its current model
@@ -1032,7 +1076,11 @@ STRATA_API StrataStatus strata_set_mesh_material(StrataEngine* engine, uint32_t 
  * 4 per index (the GPU copy is 44 per vertex plus 4 per index), freed with
  * the mesh. The
  * cost per call is one bounding-box test per mesh plus one ray-triangle test
- * per triangle of each mesh whose box the ray crosses. */
+ * per triangle of each mesh whose box the ray crosses.
+ *
+ * ABI 1.22: instanced meshes (strata_add_instanced_mesh) are skipped, as if
+ * hidden: a ray passes through them and never reports their id. A host that
+ * needs to pick an instance tests its own copies. */
 STRATA_API StrataStatus strata_raycast_meshes(StrataEngine* engine, const float origin[3], const float direction[3],
                                               float max_distance, StrataRayHit* out_hit);
 

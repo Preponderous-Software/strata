@@ -476,6 +476,133 @@ class Render(unittest.TestCase):
             with self.assertRaises(strata.StrataError) as caught:
                 engine.set_point_lights(many[:33])
             self.assertEqual(caught.exception.status, strata.ERROR_INVALID_ARGUMENT)
+    def test_instanced_mesh_draws_what_one_mesh_per_copy_draws(self):
+        """ABI 1.22: one instanced mesh with N (model, tint) copies draws the
+        pixels N ordinary meshes with those model matrices and colours draw,
+        lit by the sun with shadows, in one draw call a pass."""
+        if not self.lib.has("strata_add_instanced_mesh"):
+            self.skipTest("library older than ABI 1.22")
+        # A unit tetrahedron-ish spike, wound counter-clockwise from outside.
+        spike = dict(positions=[-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, 0, 1.5, 0],
+                     indices=[0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 0, 2, 1])
+
+        def model(x, z, spin, scale):
+            c, s = math.cos(math.radians(spin)) * scale, math.sin(math.radians(spin)) * scale
+            return [c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, x, 0, z, 1]
+
+        copies = [(model(x * 2.0 - 3, z * 2.0 - 2, 37 * (x + 3 * z), 0.8 + 0.1 * x),
+                   (0.4 + 0.15 * x, 0.9 - 0.1 * z, 0.5 + 0.1 * z)) for x in range(4) for z in range(3)]
+        ground = strata.RenderItem(strata.PRIMITIVE_CUBE, (0, -0.5, 0), (20, 1, 20), (0.6, 0.6, 0.6, 1))
+        base = (0.8, 0.7, 0.6)
+
+        def draw(build):
+            with strata.Engine(self.lib, 96, 64) as engine:
+                engine.set_camera(self.lib.look_at((0, 6, 9), (0, 0, 0), fov_y_degrees=50, aspect=96 / 64,
+                                                   far_plane=60))
+                engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_SUN))
+                build(engine)
+                engine.begin_frame(clear_color=(0, 0, 0, 1))
+                engine.submit_primitives([ground])
+                engine.end_frame()
+                return engine.read_pixels()[0], engine.frame_stats().draw_calls
+
+        def baked(engine):
+            for m, tint in copies:
+                mesh = engine.add_mesh(color=tuple(base[i] * tint[i] for i in range(3)) + (1,), **spike)
+                engine.set_mesh_transform(mesh, m)
+
+        def instanced(engine):
+            mesh = engine.add_instanced_mesh(len(copies) + 4, color=base + (1,), **spike)
+            engine.set_mesh_instances(mesh, copies)
+
+        (want, baked_draws), (got, instanced_draws) = draw(baked), draw(instanced)
+        # The normal goes through a cofactor matrix on the GPU rather than an
+        # inverse transpose on the CPU, so allow a step of rounding.
+        worst = max(abs(a - b) for a, b in zip(want, got))
+        self.assertLessEqual(worst, 2)
+        self.assertGreater(len(set(got[i] for i in range(0, len(got), 4))), 8)  # the copies are there
+        self.assertLess(instanced_draws, baked_draws)
+
+    def test_instanced_mesh_takes_a_material_with_alpha_cutout(self):
+        """ABI 1.22 with 1.20: an instanced mesh honours its material, so an
+        alpha cutout drops the transparent half of its texture, as for an
+        ordinary mesh (the opaque and shadow passes use instanced variants)."""
+        if not (self.lib.has("strata_add_instanced_mesh") and self.lib.has("strata_set_mesh_material")):
+            self.skipTest("library older than ABI 1.22")
+        quad = dict(positions=[-4, -4, 0, 4, -4, 0, 4, 4, 0, -4, 4, 0], indices=[0, 1, 2, 0, 2, 3],
+                    uvs=[0, 1, 1, 1, 1, 0, 0, 0])
+        rgba = bytes([255, 255, 255, 255, 255, 255, 255, 0] * 2)  # left opaque, right transparent
+        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        with strata.Engine(self.lib, 16, 16) as engine:
+            engine.set_camera(self.lib.look_at((0, 0, 10), (0, 0, 0), fov_y_degrees=60, aspect=1, far_plane=50))
+            engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_LEGACY))
+            texture = engine.create_texture_rgba8(2, 2, rgba, strata.TEXTURE_NEAREST)
+            mesh = engine.add_instanced_mesh(1, color=(1, 1, 1, 1), texture=texture, **quad)
+            engine.set_mesh_instances(mesh, [(identity, (1, 1, 1))])
+
+            def pixel(x, y):
+                engine.begin_frame(clear_color=(0, 0, 0, 1))
+                engine.end_frame()
+                pixels = engine.read_pixels()[0]
+                return tuple(pixels[(y * 16 + x) * 4 : (y * 16 + x) * 4 + 3])
+
+            self.assertNotEqual(pixel(11, 8), (0, 0, 0))  # no cutout: both halves drawn
+            material = strata.Material()
+            material.alpha_cutoff = 0.5
+            engine.set_mesh_material(mesh, material)
+            self.assertNotEqual(pixel(4, 8), (0, 0, 0))
+            self.assertEqual(pixel(11, 8), (0, 0, 0))  # the transparent half is discarded
+
+    def test_instanced_mesh_arguments_hiding_and_picking(self):
+        """ABI 1.22: capacity, validation and the mesh-wide calls on an instanced mesh."""
+        if not self.lib.has("strata_add_instanced_mesh"):
+            self.skipTest("library older than ABI 1.22")
+        quad = dict(positions=[-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], indices=[0, 1, 2, 0, 2, 3])
+        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        big = [20, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1]
+        with strata.Engine(self.lib, 16, 16) as engine:
+            engine.set_camera(self.lib.look_at((0, 0, 10), (0, 0, 0), fov_y_degrees=60, aspect=1, far_plane=50))
+            engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_LEGACY))
+
+            def frame():
+                engine.begin_frame(clear_color=(0, 0, 0, 1))
+                engine.end_frame()
+                return set(engine.read_pixels()[0][i] for i in range(0, 16 * 16 * 4, 4))
+
+            def status(call):
+                with self.assertRaises(strata.StrataError) as caught:
+                    call()
+                return caught.exception.status
+
+            mesh = engine.add_instanced_mesh(2, color=(0.9, 0.2, 0.1, 1), **quad)
+            self.assertEqual(frame(), {0})  # no instances yet: nothing drawn
+            engine.set_mesh_instances(mesh, [(big, (1, 1, 1))])
+            self.assertNotIn(0, frame())  # the quad fills the view
+            # Instanced meshes are not picked.
+            self.assertEqual(engine.raycast_meshes((0, 0, 10), (0, 0, -1)).mesh_id, 0)
+            engine.set_mesh_visible(mesh, False)
+            self.assertEqual(frame(), {0})
+            engine.set_mesh_visible(mesh, True)
+            self.assertNotIn(0, frame())
+            bad = strata.ERROR_INVALID_ARGUMENT
+            self.assertEqual(status(lambda: engine.set_mesh_instances(mesh, [(identity, (1, 1, 1))] * 3)), bad)
+            singular = list(identity)
+            singular[0] = 0
+            self.assertEqual(status(lambda: engine.set_mesh_instances(mesh, [(identity, (1, 1, 1)),
+                                                                             (singular, (1, 1, 1))])), bad)
+            self.assertEqual(status(lambda: engine.set_mesh_instances(mesh, [(identity, (-1, 1, 1))])), bad)
+            self.assertNotIn(0, frame())  # a refused call keeps the old instances
+            plain = engine.add_mesh(**quad)
+            self.assertEqual(status(lambda: engine.set_mesh_instances(plain, [])), bad)
+            with self.assertRaises(ValueError):
+                engine.add_instanced_mesh(0, **quad)
+            self.assertEqual(status(lambda: engine.add_instanced_mesh(1, flags=strata.MESH_TRANSLUCENT, **quad)), bad)
+            self.assertEqual(status(lambda: engine.add_mesh(max_instances=strata.MAX_MESH_INSTANCES + 1, **quad)),
+                             bad)
+            engine.remove_mesh(plain)
+            engine.set_mesh_instances(mesh, [])
+            self.assertEqual(frame(), {0})
+            engine.remove_mesh(mesh)
 
     def test_ambient_and_sun_levels(self):
         """ABI 1.16: the defaults draw the same bytes; a lift and a dim sun change them."""

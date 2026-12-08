@@ -46,6 +46,7 @@ from ._abi import (
     LogFn,
     Material,
     Mesh,
+    MeshInstance,
     Point,
     PointLight,
     RayHit,
@@ -405,6 +406,7 @@ class Engine:
         uvs: Optional[Sequence[float]] = None,
         texture: int = 0,
         flags: int = 0,
+        max_instances: int = 0,
     ) -> int:
         """ABI 1.4 (1.7 with uvs, a texture or flags). Returns the mesh id.
 
@@ -415,7 +417,8 @@ class Engine:
         None; degenerate triangles are allowed). Too few normals, uvs or colors
         raises ValueError (the library would read past the end); RGBA without
         the flag warns, since the library reads it as RGB and every vertex
-        after the first is coloured wrongly."""
+        after the first is coloured wrongly. max_instances > 0 (ABI 1.22)
+        adds an instanced mesh instead; see add_instanced_mesh."""
         pos = array("f", positions)
         idx = array("I", indices)
         if len(pos) % 3:
@@ -459,7 +462,14 @@ class Engine:
         mesh.index_count = len(idx)
         mesh.color = _floats(color, 4)
         out = ctypes.c_uint32()
-        if uvs is None and not texture and not flags:
+        if max_instances:
+            textured = TexturedMesh()
+            textured.mesh = mesh
+            textured.uvs = pointer(uvs, ctypes.c_float, "f")
+            textured.texture = texture
+            textured.flags = flags
+            self._call("strata_add_instanced_mesh", ctypes.byref(textured), max_instances, ctypes.byref(out))
+        elif uvs is None and not texture and not flags:
             self._call("strata_add_mesh", ctypes.byref(mesh), ctypes.byref(out))
         else:
             textured = TexturedMesh()
@@ -469,6 +479,27 @@ class Engine:
             textured.flags = flags
             self._call("strata_add_textured_mesh", ctypes.byref(textured), ctypes.byref(out))
         return out.value
+
+    def add_instanced_mesh(self, max_instances: int, positions: Sequence[float], indices: Sequence[int],
+                           **mesh) -> int:
+        """ABI 1.22. One mesh (the same arguments as add_mesh) drawn once per
+        instance, with room for max_instances; it starts with none (see
+        set_mesh_instances). Returns the mesh id."""
+        if max_instances < 1:
+            raise ValueError("max_instances must be at least 1")
+        return self.add_mesh(positions, indices, max_instances=max_instances, **mesh)
+
+    def set_mesh_instances(self, mesh_id: int,
+                           instances: Sequence[Tuple[Sequence[float], Sequence[float]]]) -> None:
+        """ABI 1.22. Replaces an instanced mesh's copies: each is (model, tint),
+        model 16 floats column-major and tint (r, g, b) or (r, g, b, a)
+        multiplying the vertex colours (alpha ignored)."""
+        rows = (MeshInstance * max(1, len(instances)))()
+        for row, (model, tint) in zip(rows, instances):
+            row.model = _floats(model, 16)
+            tint = tuple(tint)
+            row.tint = _floats(tint if len(tint) == 4 else tint + (1.0,), 4)
+        self._call("strata_set_mesh_instances", mesh_id, rows if instances else None, len(instances))
 
     def remove_mesh(self, mesh_id: int) -> None:
         self._call("strata_remove_mesh", mesh_id)

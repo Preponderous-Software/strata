@@ -133,6 +133,12 @@ static_assert(offsetof(StrataLightStats, cpu_ms_culling) == 36, "");
 static_assert(STRATA_STRUCT_LIGHT_STATS == 20, "");
 static_assert(STRATA_LIGHT_CULLING_NONE == 0 && STRATA_LIGHT_CULLING_CLUSTERED == 1, "");
 static_assert(STRATA_MAX_CLUSTERED_LIGHTS == 4096 && STRATA_MAX_LIGHTS_PER_CLUSTER == 256, "");
+// ABI 1.22: StrataMeshInstance is also the GPU's per-instance layout.
+static_assert(sizeof(StrataMeshInstance) == 80, "");
+static_assert(offsetof(StrataMeshInstance, model) == 0, "");
+static_assert(offsetof(StrataMeshInstance, tint) == 64, "");
+static_assert(STRATA_STRUCT_MESH_INSTANCE == 21, "");
+static_assert(STRATA_MAX_MESH_INSTANCES == 1048576, "");
 static_assert(STRATA_ABI_VERSION == 1u, "ABI 1 callers must keep working: additions bump STRATA_ABI_MINOR");
 #if UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFu
 static_assert(sizeof(StrataEngineDesc) == 48, "64-bit targets");
@@ -142,7 +148,7 @@ TEST(abi_version_is_reported) {
     CHECK(strata_abi_version() == STRATA_ABI_VERSION);
     CHECK(std::strlen(strata_version_string()) > 0);
     CHECK(strata_abi_minor() == STRATA_ABI_MINOR);
-    CHECK(strata_abi_minor() >= 21u);
+    CHECK(strata_abi_minor() >= 22u);
 }
 
 TEST(abi_1_21_light_culling_rejects_a_null_engine) {
@@ -175,7 +181,7 @@ TEST(abi_1_20_material_and_spot_light_layouts_are_queryable) {
     CHECK(strata_struct_size(STRATA_STRUCT_SPOT_LIGHT) == 56);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_SPOT_LIGHT, 2) == 16);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_SPOT_LIGHT, 7) == 52);
-    CHECK(strata_struct_size(STRATA_STRUCT_LIGHT_STATS + 1) == -1);
+    CHECK(strata_struct_size(STRATA_STRUCT_MESH_INSTANCE + 1) == -1);
 }
 
 TEST(abi_1_20_camera_ortho_builds_an_orthographic_projection) {
@@ -193,6 +199,21 @@ TEST(abi_1_20_camera_ortho_builds_an_orthographic_projection) {
     CHECK(strata_camera_ortho(eye, target, up, 0.0f, 1.0f, 1.0f, 2.0f, &c) == STRATA_ERROR_INVALID_ARGUMENT);
     CHECK(strata_camera_ortho(eye, target, up, 1.0f, 1.0f, 2.0f, 2.0f, &c) == STRATA_ERROR_INVALID_ARGUMENT);
     CHECK(strata_camera_ortho(eye, target, up, 1.0f, 1.0f, 1.0f, 2.0f, nullptr) == STRATA_ERROR_INVALID_ARGUMENT);
+
+}
+
+TEST(abi_1_22_instanced_meshes_reject_bad_arguments_without_a_context) {
+    StrataTexturedMesh mesh{};
+    uint32_t id = 0;
+    CHECK(strata_add_instanced_mesh(nullptr, &mesh, 1, &id) == STRATA_ERROR_INVALID_ARGUMENT);
+    CHECK(id == 0);
+    const StrataMeshInstance instance = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, {1, 1, 1, 1}};
+    CHECK(strata_set_mesh_instances(nullptr, 1, &instance, 1) == STRATA_ERROR_INVALID_ARGUMENT);
+    CHECK(strata_set_mesh_instances(nullptr, 1, nullptr, 0) == STRATA_ERROR_INVALID_ARGUMENT);
+    CHECK(strata_struct_size(STRATA_STRUCT_MESH_INSTANCE) == 80);
+    CHECK(strata_struct_field_offset(STRATA_STRUCT_MESH_INSTANCE, 0) == 0);
+    CHECK(strata_struct_field_offset(STRATA_STRUCT_MESH_INSTANCE, 1) == 64);
+    CHECK(strata_struct_field_offset(STRATA_STRUCT_MESH_INSTANCE, 2) == -1);
 }
 
 TEST(abi_1_19_mesh_visibility_rejects_a_null_engine) {
@@ -299,7 +320,7 @@ TEST(abi_1_8_calls_reject_bad_arguments_without_a_context) {
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 3) == 12);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 4) == 24);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 5) == -1);
-    CHECK(strata_struct_size(21) == -1);  // one past the last struct id (ABI 1.21)
+    CHECK(strata_struct_size(22) == -1);  // one past the last struct id (ABI 1.22)
     const uint8_t texel[4] = {255, 255, 255, 255};
     StrataEngine* engine = reinterpret_cast<StrataEngine*>(0x1);  // never dereferenced: pointers are checked first
     CHECK(strata_update_texture_rgba8(nullptr, 1, 0, 0, 1, 1, texel) == STRATA_ERROR_INVALID_ARGUMENT);

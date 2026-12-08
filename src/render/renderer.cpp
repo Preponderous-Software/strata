@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -380,10 +381,11 @@ rhi::PipelineDesc Renderer::meshPipelineDesc(const MeshVariant& v, std::string& 
     d.buffers = meshBuffers;
     d.depthTest = DepthTest::Less;
     const bool cutout = v.cutout != 0;
+    const bool instanced = v.instanced != 0;  // ABI 1.22
     if (v.pass == kMeshOpaque || v.pass == kMeshTranslucent) {
         const bool translucent = v.pass == kMeshTranslucent;
         d.attributes = {position, normal, color, uv};
-        vertex = shaders::kMeshVertex;
+        vertex = instanced ? shaders::kMeshInstancedVertex : shaders::kMeshVertex;
         if (v.shading == kShadingUnlit) {
             fragment = unlitFragment(translucent ? shaders::kMeshUnlitTranslucentFragment : shaders::kMeshUnlitFragment,
                                      cutout);
@@ -394,7 +396,7 @@ rhi::PipelineDesc Renderer::meshPipelineDesc(const MeshVariant& v, std::string& 
         static const char* const kNames[2][3] = {{"opaque.mesh.legacy", "opaque.mesh.sun", "opaque.mesh.unlit"},
                                                  {"translucent.mesh.legacy", "translucent.mesh.sun",
                                                   "translucent.mesh.unlit"}};
-        d.name = kNames[translucent ? 1 : 0][v.shading];
+        d.name = instanced ? "opaque.mesh.instanced" : kNames[translucent ? 1 : 0][v.shading];
         // Back faces culled, unless two-sided (ABI 1.20). ABI 1.11:
         // translucent meshes are alpha blended over the opaque scene and the
         // sky, depth-tested without writing depth, both faces drawn.
@@ -412,10 +414,14 @@ rhi::PipelineDesc Renderer::meshPipelineDesc(const MeshVariant& v, std::string& 
                       : (cutout ? "shadow.mesh.cutout" : "shadow.mesh");
         d.attributes = cutout ? std::vector<VertexAttribute>{position, uv} : std::vector<VertexAttribute>{position};
         if (cube) {
-            vertex = cutout ? shaders::kMeshPointShadowCutoutVertex : shaders::kMeshPointShadowVertex;
+            vertex = instanced ? (cutout ? shaders::kMeshInstancedPointShadowCutoutVertex
+                                         : shaders::kMeshInstancedPointShadowVertex)
+                               : (cutout ? shaders::kMeshPointShadowCutoutVertex : shaders::kMeshPointShadowVertex);
             fragment = cutout ? shaders::kMeshPointShadowCutoutFragment : shaders::kPointShadowFragment;
         } else {
-            vertex = cutout ? shaders::kMeshShadowCutoutVertex : shaders::kMeshShadowVertex;
+            vertex = instanced ? (cutout ? shaders::kMeshInstancedShadowCutoutVertex
+                                         : shaders::kMeshInstancedShadowVertex)
+                               : (cutout ? shaders::kMeshShadowCutoutVertex : shaders::kMeshShadowVertex);
             fragment = cutout ? shaders::kMeshShadowCutoutFragment : shaders::kShadowFragment;
             d.depthBiasConstant = 2.0f;
             d.depthBiasSlope = 2.0f;
@@ -423,6 +429,20 @@ rhi::PipelineDesc Renderer::meshPipelineDesc(const MeshVariant& v, std::string& 
         }
         d.colorWrite = false;
         d.cull = CullMode::None;
+    }
+    if (instanced) {
+        // The static-mesh vertex buffer plus a per-instance buffer of
+        // StrataMeshInstance (binding 1): four matrix columns and a tint.
+        static_assert(sizeof(StrataMeshInstance) == 80, "StrataMeshInstance is the GPU's instance layout");
+        d.buffers.push_back({1, sizeof(StrataMeshInstance), true});
+        for (uint32_t column = 0; column < 4; ++column) {
+            d.attributes.push_back({7 + column, 1, 4, AttribType::Float,
+                                    static_cast<uint32_t>(offsetof(StrataMeshInstance, model) + column * 16)});
+        }
+        if (v.pass == kMeshOpaque) {
+            d.attributes.push_back(
+                {11, 1, 4, AttribType::Float, static_cast<uint32_t>(offsetof(StrataMeshInstance, tint))});
+        }
     }
     d.vertexSource = vertex.c_str();
     d.fragmentSource = fragment.c_str();
@@ -676,7 +696,70 @@ uint32_t Renderer::addTexturedMesh(const StrataTexturedMesh& m) {
     return addMeshEntry(m.mesh, m.uvs, m.texture, m.flags);
 }
 
-uint32_t Renderer::addMeshEntry(const StrataMesh& m, const float* uvs, uint32_t texture, uint32_t flags) {
+uint32_t Renderer::addInstancedMesh(const StrataTexturedMesh& m, uint32_t maxInstances) {
+    if (m.flags & STRATA_MESH_TRANSLUCENT) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "instanced mesh: STRATA_MESH_TRANSLUCENT is not supported");
+    }
+    if (maxInstances < 1 || maxInstances > static_cast<uint32_t>(STRATA_MAX_MESH_INSTANCES)) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "instanced mesh: max_instances %u is outside 1..%d", maxInstances,
+             STRATA_MAX_MESH_INSTANCES);
+    }
+    if (m.flags & ~static_cast<uint32_t>(STRATA_MESH_UNLIT | STRATA_MESH_COLORS_RGBA | STRATA_MESH_FLAT_NORMALS)) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: unknown flags 0x%x", m.flags);
+    }
+    if (m.texture != 0 && !textureFor(m.texture)) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: no texture with id %u", m.texture);
+    }
+    return addMeshEntry(m.mesh, m.uvs, m.texture, m.flags, maxInstances);
+}
+
+namespace {
+
+// A model matrix strata_set_mesh_transform and instances accept: finite, with
+// an invertible upper 3x3. Returns an empty string or what is wrong.
+std::string modelProblem(const float* model) {
+    for (int i = 0; i < 16; ++i) {
+        if (!std::isfinite(model[i])) return "element " + std::to_string(i) + " is not finite";
+    }
+    const float det = glm::determinant(glm::mat3(glm::make_mat4(model)));
+    if (!(std::fabs(det) > 1e-12f) || !std::isfinite(det)) return "the upper 3x3 is not invertible";
+    return {};
+}
+
+}  // namespace
+
+void Renderer::setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count) {
+    for (auto& entry : meshes_) {
+        if (entry.id != id) continue;
+        if (entry.maxInstances == 0) {
+            fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh instances: mesh %u was not made by strata_add_instanced_mesh",
+                 id);
+        }
+        if (count > entry.maxInstances) {
+            fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh instances: %u instances is more than the mesh's %u", count,
+                 entry.maxInstances);
+        }
+        for (uint32_t i = 0; i < count; ++i) {
+            const std::string problem = modelProblem(instances[i].model);
+            if (!problem.empty()) {
+                fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh instances: instance %u: model %s", i, problem.c_str());
+            }
+            for (int c = 0; c < 4; ++c) {
+                if (!(instances[i].tint[c] >= 0.0f) || !std::isfinite(instances[i].tint[c])) {
+                    fail(STRATA_ERROR_INVALID_ARGUMENT,
+                         "mesh instances: instance %u: tint[%d] must be finite and >= 0", i, c);
+                }
+            }
+        }
+        if (count > 0) device_.updateBuffer(entry.instances, 0, count * sizeof(StrataMeshInstance), instances);
+        entry.instanceCount = count;
+        return;
+    }
+    fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: no mesh with id %u", id);
+}
+
+uint32_t Renderer::addMeshEntry(const StrataMesh& m, const float* uvs, uint32_t texture, uint32_t flags,
+                                uint32_t maxInstances) {
     if (meshes_.size() >= static_cast<size_t>(STRATA_MAX_MESHES)) {
         fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: the scene already holds STRATA_MAX_MESHES (%d) meshes",
              STRATA_MAX_MESHES);
@@ -695,6 +778,17 @@ uint32_t Renderer::addMeshEntry(const StrataMesh& m, const float* uvs, uint32_t 
     entry.texture = texture;
     entry.flags = flags;
     entry.alpha = (flags & STRATA_MESH_TRANSLUCENT) ? m.color[3] : 1.0f;
+    if (maxInstances > 0) {  // ABI 1.22
+        entry.maxInstances = maxInstances;
+        try {
+            entry.instances = device_.createBuffer(static_cast<size_t>(maxInstances) * sizeof(StrataMeshInstance),
+                                                   nullptr, true, "strata.mesh-instances");
+        } catch (...) {
+            device_.destroy(entry.vertices);
+            device_.destroy(entry.indices);
+            throw;
+        }
+    }
     const uint32_t id = nextMeshId_++;
     entry.id = id;
     meshes_.push_back(std::move(entry));
@@ -708,15 +802,9 @@ void Renderer::setMeshTransform(uint32_t id, const float* model) {
             entry.model = glm::mat4(1.0f);
             return;
         }
-        for (int i = 0; i < 16; ++i) {
-            if (!std::isfinite(model[i])) fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh transform: element %d is not finite", i);
-        }
-        const glm::mat4 m = glm::make_mat4(model);
-        const float det = glm::determinant(glm::mat3(m));
-        if (!(std::fabs(det) > 1e-12f) || !std::isfinite(det)) {
-            fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh transform: the upper 3x3 is not invertible");
-        }
-        entry.model = m;
+        const std::string problem = modelProblem(model);
+        if (!problem.empty()) fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh transform: %s", problem.c_str());
+        entry.model = glm::make_mat4(model);
         return;
     }
     fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: no mesh with id %u", id);
@@ -877,6 +965,7 @@ StrataRayHit Renderer::raycastMeshes(const float* origin, const float* direction
     uint32_t bestId = 0;
     for (const auto& entry : meshes_) {
         if (!entry.visible) continue;  // ABI 1.19: a hidden mesh is not there to hit
+        if (entry.maxInstances > 0) continue;  // ABI 1.22: instanced meshes are not picked
         const PickHit hit = raycastMesh(entry.pick, entry.model, o, unit, maxDistance);
         // Strictly nearer only, so a tie goes to the mesh added first.
         if (hit.hit && (!best.hit || hit.distance < best.distance)) {
@@ -922,6 +1011,7 @@ void Renderer::removeMesh(uint32_t id) {
         if (it->id != id) continue;
         device_.destroy(it->vertices);
         device_.destroy(it->indices);
+        device_.destroy(it->instances);
         meshes_.erase(it);
         return;
     }
@@ -932,6 +1022,7 @@ void Renderer::clearMeshes() {
     for (auto& entry : meshes_) {
         device_.destroy(entry.vertices);
         device_.destroy(entry.indices);
+        device_.destroy(entry.instances);
     }
     meshes_.clear();
 }
@@ -1366,6 +1457,8 @@ void Renderer::drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pas
             if (((entry.flags & STRATA_MESH_UNLIT) != 0) != (unlit != 0)) continue;
             MeshVariant variant;
             variant.cutout = entry.material.alpha_cutoff > 0.0f ? 1 : 0;  // ABI 1.20
+            variant.instanced = entry.maxInstances > 0 ? 1 : 0;           // ABI 1.22
+            if (variant.instanced && entry.instanceCount == 0) continue;
             if (opaque) {
                 variant.pass = kMeshOpaque;
                 variant.shading = unlit ? kShadingUnlit : litShading;
@@ -1386,9 +1479,11 @@ void Renderer::drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pas
                 device_.bindTexture(4, texture ? texture : whiteTexture_);
             }
             device_.bindVertexBuffer(0, entry.vertices, 0);
+            if (variant.instanced) device_.bindVertexBuffer(1, entry.instances, 0);
             device_.bindIndexBuffer(entry.indices);
             rhi::DrawIndexed draw;
             draw.indexCount = entry.indexCount;
+            if (variant.instanced) draw.instanceCount = entry.instanceCount;
             device_.drawIndexed(draw);
             ++stats_.draw_calls;
         }

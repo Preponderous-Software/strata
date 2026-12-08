@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Headless animation output from the Python binding. No ABI change.
+Headless animation output from the Python binding (no ABI change) and instanced
+meshes (ABI 1.22, compatible: `STRATA_ABI_VERSION` stays 1).
 
 - Python: `strata.write_gif(frames, path, fps, width=None, colors=128)` writes
   the `(rgba, width, height)` frames `Engine.read_pixels()` returns as an
@@ -14,6 +15,32 @@ Headless animation output from the Python binding. No ABI change.
   `FileNotFoundError` when ffmpeg is missing. `examples/python/orbit_gif.py`
   renders an orbit and writes it; `tests/python/test_animation.py` decodes
   the GIF with an independent decoder and checks it (Closes #101).
+
+- Instanced meshes (ABI 1.22; C#, Python; compatible, `STRATA_ABI_VERSION`
+  stays 1):
+  - `strata_add_instanced_mesh(engine, mesh, max_instances, &id)` uploads one
+    mesh (a `StrataTexturedMesh`: textures, `STRATA_MESH_UNLIT`,
+    `STRATA_MESH_COLORS_RGBA` and `STRATA_MESH_FLAT_NORMALS` work;
+    `STRATA_MESH_TRANSLUCENT` is refused) with room for up to
+    `STRATA_MAX_MESH_INSTANCES` (1,048,576) copies, and
+    `strata_set_mesh_instances(engine, id, instances, count)` replaces them.
+    A `StrataMeshInstance` is a column-major 4 x 4 (applied before the mesh's
+    own `strata_set_mesh_transform` matrix) and a tint multiplying the vertex
+    colours, 80 bytes, uploaded as is. Each pass draws all of a mesh's copies
+    in one instanced draw call: the opaque pass, every shadow cascade and
+    every point-light cube face. A forest of 91,340 trees of 83 vertices
+    needs about 7 MB of instances and one small mesh instead of about 300 MB
+    of baked vertices;
+  - an instanced mesh takes `strata_set_mesh_material` like any other (alpha
+    cutout in the opaque and shadow passes, emission, normal maps,
+    two-sided faces);
+  - `strata_set_mesh_visible`, `strata_set_mesh_transform` and
+    `strata_remove_mesh` act on an instanced mesh as a whole, and it counts
+    as one of the `STRATA_MAX_MESHES`; `strata_raycast_meshes` skips
+    instanced meshes (it reports no instance);
+  - scene files gain `mesh_instances <max>` and `instance <transform> <tint>`,
+    and the new golden `mesh_instanced` draws twenty tinted trees from one
+    mesh, casting shadows. Closes #120.
 
 ## 0.13.3
 

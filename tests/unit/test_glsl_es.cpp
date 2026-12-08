@@ -48,6 +48,23 @@ TEST(glsl_es_uniform_block_bindings_move_to_the_api) {
     CHECK(v.samplers.empty());
 }
 
+TEST(glsl_es_instanced_mesh_shaders_translate) {
+    // ABI 1.22: per-instance matrix columns and tint are plain vertex inputs.
+    for (const char* source : {shaders::kMeshInstancedVertex, shaders::kMeshInstancedShadowVertex,
+                               shaders::kMeshInstancedPointShadowVertex,
+                               shaders::kMeshInstancedShadowCutoutVertex,
+                               shaders::kMeshInstancedPointShadowCutoutVertex}) {
+        const GlslEsShader v = translateToGlslEs(source, ShaderStage::Vertex, {});
+        CHECK(v.source.rfind("#version 300 es\n", 0) == 0);
+        CHECK(!contains(v.source, "binding"));
+        CHECK(contains(v.source, "layout(location = 7) in vec4 iModel0;"));
+        CHECK(contains(v.source, "layout(location = 10) in vec4 iModel3;"));
+        CHECK(unitOf(v.blocks, "Mesh") == 3);
+    }
+    const GlslEsShader v = translateToGlslEs(shaders::kMeshInstancedVertex, ShaderStage::Vertex, {});
+    CHECK(contains(v.source, "layout(location = 11) in vec4 iTint;"));
+}
+
 TEST(glsl_es_sampler_bindings_move_to_the_api) {
     const GlslEsShader f = translateToGlslEs(shaders::kTextFragment, ShaderStage::Fragment, {});
     CHECK(contains(f.source, "uniform sampler2D uFont;"));

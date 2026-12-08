@@ -290,6 +290,27 @@ TEST(scene_mesh_material_directives) {
     CHECK(s.meshes[2].textured());
 }
 
+TEST(scene_mesh_instances_directives) {
+    // ABI 1.22: mesh_instances makes the mesh instanced; each instance line is
+    // a mesh_transform-style matrix plus a tint (alpha 1).
+    const Scene s = parsed("mesh 1 1 1\nmesh_instances 4\n"
+                           "instance 1 2 3  0 1 0  0 0 2  0.5 1 1.5\n"
+                           "instance 0 0 0  0 1 0  0 90 1  1 1 1\n"
+                           "mesh 1 1 1\n");
+    REQUIRE(s.meshes.size() == 2);
+    CHECK(s.meshes[0].maxInstances == 4);
+    REQUIRE(s.meshes[0].instances.size() == 2);
+    const StrataMeshInstance& a = s.meshes[0].instances[0];
+    CHECK(a.model[0] == 2.0f && a.model[5] == 2.0f && a.model[10] == 2.0f && a.model[15] == 1.0f);
+    CHECK(a.model[12] == 1.0f && a.model[13] == 2.0f && a.model[14] == 3.0f);
+    CHECK(a.tint[0] == 0.5f && a.tint[1] == 1.0f && a.tint[2] == 1.5f && a.tint[3] == 1.0f);
+    // Spin 90 about +Y takes +X to -Z, as mesh_transform does.
+    const StrataMeshInstance& b = s.meshes[0].instances[1];
+    CHECK_NEAR(b.model[0], 0.0f, kEps);
+    CHECK_NEAR(b.model[2], -1.0f, kEps);
+    CHECK(s.meshes[1].maxInstances == 0 && s.meshes[1].instances.empty());
+}
+
 TEST(scene_mesh_flat_and_hidden_directives) {
     // ABI 1.19: mesh_flat goes through strata_add_textured_mesh (it is a
     // flag); mesh_hidden is applied after the mesh is added and needs no flag.
@@ -667,6 +688,12 @@ TEST(scene_errors_name_the_line_and_what_was_wrong) {
         {"light spot 0 0 0 1 0 -1 0 1 1 1 1 10 20 loud\n", 1, "expected 'shadow' or nothing after the cones"},
         {"light area 0 0 0\n", 1, "unknown light type 'area' (expected 'point' or 'spot')"},
         {"texture t discs 4 4 0 1 1 1 1\n", 1, "cells must be positive"},
+        {"mesh_instances 4\n", 1, "'mesh_instances' before 'mesh'"},
+        {"mesh 1 1 1\nmesh_instances 0\n", 2, "max instances must be 1..STRATA_MAX_MESH_INSTANCES"},
+        {"mesh 1 1 1\ninstance 0 0 0 0 1 0 0 0 1 1 1 1\n", 2, "'instance' before 'mesh_instances'"},
+        {"mesh 1 1 1\nmesh_instances 1\ninstance 0 0 0 0 1 0 0 0 1 1 1 1\ninstance 0 0 0 0 1 0 0 0 1 1 1 1\n", 4,
+         "more instances than 'mesh_instances' allows"},
+        {"mesh 1 1 1\nmesh_instances 1\ninstance 0 0 0 0 1 0 0 0 1 1 1\n", 3, "expected tint"},
         {"mesh 1 1 1\nmesh_flat extra\n", 2, "unexpected 'extra' at the end of the line"},
         {"mesh_transform 0 0 0 0 1 0 0 0 1\n", 1, "'mesh_transform' before 'mesh'"},
         {"mesh 1 1 1\nvertices a\n", 2, "expected numbers after 'vertices'"},

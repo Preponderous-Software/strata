@@ -81,7 +81,7 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
     for (const auto& mesh : scene.meshes) {
         const StrataMesh view = mesh.view();
         uint32_t id = 0;
-        if (mesh.textured()) {
+        if (mesh.textured() || mesh.maxInstances > 0) {
             StrataTexturedMesh textured{};
             textured.mesh = view;
             textured.uvs = mesh.uvs.empty() ? nullptr : mesh.uvs.data();
@@ -94,7 +94,15 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
             }
             textured.flags = (mesh.unlit ? STRATA_MESH_UNLIT : 0u) | (mesh.translucent ? STRATA_MESH_TRANSLUCENT : 0u) |
                              (mesh.flat ? STRATA_MESH_FLAT_NORMALS : 0u);
-            ok = ok && check(strata_add_textured_mesh(engine, &textured, &id), "strata_add_textured_mesh");
+            if (mesh.maxInstances > 0) {  // ABI 1.22
+                ok = ok && check(strata_add_instanced_mesh(engine, &textured, mesh.maxInstances, &id),
+                                 "strata_add_instanced_mesh");
+                ok = ok && check(strata_set_mesh_instances(engine, id, mesh.instances.data(),
+                                                           static_cast<uint32_t>(mesh.instances.size())),
+                                 "strata_set_mesh_instances");
+            } else {
+                ok = ok && check(strata_add_textured_mesh(engine, &textured, &id), "strata_add_textured_mesh");
+            }
         } else {
             ok = ok && check(strata_add_mesh(engine, &view, &id), "strata_add_mesh");
         }

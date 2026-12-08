@@ -29,6 +29,9 @@
     <td align="center"><img src="tests/golden/w1_wide_lines/linux-llvmpipe.png" width="200" alt="A winding road, a river that narrows with distance and a tapering ribbon drawn as wide lines"><br>wide lines (ABI 1.13)</td>
     <td align="center"><img src="tests/golden/mesh_flat_hidden/linux-llvmpipe.png" width="200" alt="Two flat-shaded octahedra casting shadows on a grey floor; a hidden slab above them draws nothing and casts no shadow"><br>flat shading, hidden mesh (ABI 1.19)</td>
   </tr>
+  <tr>
+    <td align="center"><img src="tests/golden/mesh_instanced/linux-llvmpipe.png" width="200" alt="Twenty tinted low-poly trees, all copies of one mesh drawn in one instanced call, casting shadows beside a rock"><br>instanced meshes (ABI 1.22)</td>
+  </tr>
 </table>
 
 Every image above, apart from the animation, is a golden image that CI
@@ -145,7 +148,8 @@ texture updates and relative mouse mode (ABI 1.8); `v0.3.0` static meshes
 `modules/sim`; `v0.2.0` point lights (**L3**), point-light shadows (**L4**)
 and a terrain tile (**T1**); and `v0.1.0` the skeleton and lighting
 **L1–L2**. The C ABI is 1.21 (`v0.12.0`: materials, spot lights, an
-orthographic camera, colour output and clustered light culling): each addition is compatible, and every ABI
+orthographic camera, colour output and clustered light culling; instanced
+meshes in 1.22, unreleased): each addition is compatible, and every ABI
 1.0 host still works.
 
 | Milestone | What it is | Golden images |
@@ -174,6 +178,7 @@ orthographic camera, colour output and clustered light culling): each addition i
 | Hidden meshes and flat normals *(ABI 1.19)* | `strata_set_mesh_visible` (a hidden mesh keeps its buffers but is not drawn, shadowed or picked) and `STRATA_MESH_FLAT_NORMALS` (the engine shades each triangle with its face normal and accepts degenerate ones); `set_mesh_visible` and `MESH_FLAT_NORMALS` in Python | `mesh_flat_hidden` (its scene also checks a ray passes the hidden mesh) |
 | Materials, spot lights, ortho camera, output *(ABI 1.20)* | `strata_set_mesh_material`: alpha cutout in every pass (shadows included), emission (colour × strength × optional texture), tangent-space normal maps with no mesh tangents, two-sided faces; `STRATA_TEXTURE_SRGB`; `strata_set_spot_lights` (32 cone lights, shadowed ones sharing the four cube maps); `strata_camera_ortho` with shadow cascades fitted to the orthographic box; `strata_set_color_output` (exposure, Reinhard or ACES tonemap, sRGB encode) | `mat_cutout_shadows`, `mat_emissive_night`, `mat_normal_map`, `light_spot_cones`, `cam_ortho_shadows`, `output_srgb_aces` |
 | Clustered light culling *(ABI 1.21)* | `strata_set_light_culling(engine, STRATA_LIGHT_CULLING_CLUSTERED)`: up to 4096 point and 4096 spot lights, listed per cluster of a 16 × 9 × 24 view-frustum grid on the CPU each frame, so each fragment evaluates only the lights that reach it (WebGL 2 friendly: the lists are a float texture); off by default, where the 32 + 32 cap and its exact pixels stay; `strata_get_light_stats` | `light_clustered_street_night` (240 point and 16 spot lights) |
+| Instanced meshes *(ABI 1.22, unreleased)* | `strata_add_instanced_mesh` and `strata_set_mesh_instances`: one mesh uploaded once and drawn once per `StrataMeshInstance` (a 4 x 4 and a tint) in one instanced draw call a pass, shadows included; not picked by `strata_raycast_meshes`; `add_instanced_mesh` and `set_mesh_instances` in Python | `mesh_instanced` (twenty tinted trees from one mesh; its scene also checks a ray passes through them) |
 
 <p align="center">
   <img src="docs/media/materials-goldens.png" width="640" alt="The six ABI 1.20 goldens in a captioned grid: alpha cutout with holey shadows, emissive windows at night, normal maps, spot-light cones, an orthographic camera over pillars, and sRGB output with the ACES tonemap.">

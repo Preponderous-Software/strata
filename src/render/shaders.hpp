@@ -519,6 +519,90 @@ inline const char* kMeshPointShadowCutoutFragment =
     "    gl_FragDepth = length(vWorld - uLightPositionRange.xyz) / uLightPositionRange.w;\n"
     "}\n";
 
+// Instanced meshes (ABI 1.22): the static-mesh attributes plus, per instance
+// (binding 1, StrataMeshInstance as is), a model matrix as four columns at
+// locations 7-10 and a tint at 11. A copy is placed at uModel * iModel; its
+// normals go through the cofactor matrix of iModel's upper 3x3 (the inverse
+// transpose times the determinant, signed so a mirrored copy keeps its normals
+// pointing out), then the mesh's normal matrix. The fragment shaders normalise.
+// The fragment shaders are the ordinary meshes' own.
+#define STRATA_INSTANCE_INPUTS                    \
+    "layout(location = 7) in vec4 iModel0;\n"    \
+    "layout(location = 8) in vec4 iModel1;\n"    \
+    "layout(location = 9) in vec4 iModel2;\n"    \
+    "layout(location = 10) in vec4 iModel3;\n"
+#define STRATA_INSTANCE_MODEL "    mat4 instanceModel = mat4(iModel0, iModel1, iModel2, iModel3);\n"
+
+inline const char* kMeshInstancedVertex =
+    "#version 450 core\n"
+    "layout(location = 0) in vec3 aPosition;\n"
+    "layout(location = 1) in vec3 aNormal;\n"
+    "layout(location = 5) in vec3 aColor;\n"
+    "layout(location = 6) in vec2 aUv;\n" STRATA_INSTANCE_INPUTS
+    "layout(location = 11) in vec4 iTint;\n" STRATA_FRAME_BLOCK STRATA_MESH_BLOCK
+    "out vec3 vNormal;\n"
+    "out vec4 vColorIn;\n"
+    "out vec2 vUv;\n"
+    "out vec3 vWorld;\n"
+    "out float vViewDepth;\n"
+    "void main() {\n" STRATA_INSTANCE_MODEL
+    "    mat3 m = mat3(instanceModel);\n"
+    "    mat3 cofactor = mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]));\n"
+    "    float handedness = dot(m[0], cofactor[0]) < 0.0 ? -1.0 : 1.0;\n"
+    "    vec4 world = uModel * (instanceModel * vec4(aPosition, 1.0));\n"
+    "    vNormal = mat3(uNormalMatrix) * (handedness * (cofactor * aNormal));\n"
+    "    vColorIn = vec4(aColor * iTint.rgb, 1.0);\n"
+    "    vUv = aUv;\n"
+    "    vWorld = world.xyz;\n"
+    "    vViewDepth = -(uView * world).z;\n"
+    "    gl_Position = uProjection * uView * world;\n"
+    "}\n";
+
+inline const char* kMeshInstancedShadowVertex =
+    "#version 450 core\n"
+    "layout(location = 0) in vec3 aPosition;\n" STRATA_INSTANCE_INPUTS
+    "layout(std140, binding = 1) uniform ShadowPass { mat4 uLightViewProjection; };\n" STRATA_MESH_BLOCK
+    "void main() {\n" STRATA_INSTANCE_MODEL
+    "    gl_Position = uLightViewProjection * (uModel * (instanceModel * vec4(aPosition, 1.0)));\n"
+    "}\n";
+
+inline const char* kMeshInstancedShadowCutoutVertex =
+    "#version 450 core\n"
+    "layout(location = 0) in vec3 aPosition;\n"
+    "layout(location = 6) in vec2 aUv;\n" STRATA_INSTANCE_INPUTS
+    "layout(std140, binding = 1) uniform ShadowPass { mat4 uLightViewProjection; };\n" STRATA_MESH_BLOCK
+    "out vec2 vUv;\n"
+    "void main() {\n" STRATA_INSTANCE_MODEL
+    "    vUv = aUv;\n"
+    "    gl_Position = uLightViewProjection * (uModel * (instanceModel * vec4(aPosition, 1.0)));\n"
+    "}\n";
+
+inline const char* kMeshInstancedPointShadowVertex =
+    "#version 450 core\n"
+    "layout(location = 0) in vec3 aPosition;\n" STRATA_INSTANCE_INPUTS STRATA_POINT_SHADOW_BLOCK STRATA_MESH_BLOCK
+    "out vec3 vWorld;\n"
+    "void main() {\n" STRATA_INSTANCE_MODEL
+    "    vec4 world = uModel * (instanceModel * vec4(aPosition, 1.0));\n"
+    "    vWorld = world.xyz;\n"
+    "    gl_Position = uFaceViewProjection * world;\n"
+    "}\n";
+
+inline const char* kMeshInstancedPointShadowCutoutVertex =
+    "#version 450 core\n"
+    "layout(location = 0) in vec3 aPosition;\n"
+    "layout(location = 6) in vec2 aUv;\n" STRATA_INSTANCE_INPUTS STRATA_POINT_SHADOW_BLOCK STRATA_MESH_BLOCK
+    "out vec3 vWorld;\n"
+    "out vec2 vUv;\n"
+    "void main() {\n" STRATA_INSTANCE_MODEL
+    "    vec4 world = uModel * (instanceModel * vec4(aPosition, 1.0));\n"
+    "    vWorld = world.xyz;\n"
+    "    vUv = aUv;\n"
+    "    gl_Position = uFaceViewProjection * world;\n"
+    "}\n";
+
+#undef STRATA_INSTANCE_INPUTS
+#undef STRATA_INSTANCE_MODEL
+
 // Sky: a fullscreen triangle at the far plane, coloured by view direction.
 inline const char* kSkyVertex =
     "#version 450 core\n"

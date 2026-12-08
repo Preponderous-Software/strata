@@ -186,6 +186,17 @@ namespace Strata.Interop.Tests {
         }
 
         [Fact]
+        public unsafe void MeshInstanceMatchesNativeAndAbi122CallsRejectANullEngine() {
+            Assert.Equal(80, Unsafe.SizeOf<StrataMeshInstance>());
+            AssertLayout<StrataMeshInstance>(StrataAbi.StructMeshInstance, "model", "tint");
+            var mesh = new StrataTexturedMesh();
+            uint id = 0;
+            Assert.Equal(1, StrataNative.strata_add_instanced_mesh(IntPtr.Zero, &mesh, 1, &id));  // STRATA_ERROR_INVALID_ARGUMENT
+            var instance = new StrataMeshInstance();
+            Assert.Equal(1, StrataNative.strata_set_mesh_instances(IntPtr.Zero, 1, &instance, 1));
+        }
+
+        [Fact]
         public unsafe void Abi112CallsRejectANullEngine() {
             var evt = new StrataEvent { type = 2 };
             double seconds = -1;
