@@ -190,3 +190,25 @@ TEST(fit_distance_is_capped_floored_and_falls_back_with_nothing_in_front) {
     const strata::render::Aabb behind{glm::vec3(10, 20, 100), glm::vec3(20, 30, 120)};  // behind the camera
     CHECK_NEAR(fitShadowDistance(in.view, &behind, 1, in.nearPlane, in.farPlane, 150.0f), 150.0, 1e-4);
 }
+
+TEST(light_rotation_looks_along_minus_to_light_and_has_no_translation) {
+    const glm::vec3 toLight = glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f));
+    const glm::mat4 r = lightRotation(toLight);
+    const glm::vec4 forward = r * glm::vec4(-toLight, 0.0f);  // maps -toLight onto view -z
+    CHECK_NEAR(forward.x, 0.0, 1e-5);
+    CHECK_NEAR(forward.y, 0.0, 1e-5);
+    CHECK_NEAR(forward.z, -1.0, 1e-5);
+    CHECK_NEAR(r[3][0], 0.0, 1e-6);
+    CHECK_NEAR(r[3][1], 0.0, 1e-6);
+    CHECK_NEAR(r[3][2], 0.0, 1e-6);
+}
+
+TEST(light_rotation_straight_up_or_down_picks_another_up_vector) {
+    for (const float y : {1.0f, -1.0f}) {
+        const glm::mat4 r = lightRotation(glm::vec3(0.0f, y, 0.0f));
+        for (int c = 0; c < 4; ++c)
+            for (int row = 0; row < 4; ++row) CHECK(std::isfinite(r[c][row]));
+        const glm::vec4 forward = r * glm::vec4(0.0f, -y, 0.0f, 0.0f);
+        CHECK_NEAR(forward.z, -1.0, 1e-5);
+    }
+}

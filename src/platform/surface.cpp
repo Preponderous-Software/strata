@@ -9,15 +9,33 @@
 
 namespace strata::platform {
 
+GlApi parseGlApi(const char* value) {
+    if (!value || value[0] == '\0' || std::strcmp(value, "gl45") == 0) return GlApi::Gl45;
+    if (std::strcmp(value, "gles3") == 0) return GlApi::Gles3;
+    fail(STRATA_ERROR_INVALID_ARGUMENT, "STRATA_GL_API must be gl45 or gles3 (got '%s')", value);
+}
+
 GlApi requestedGlApi() {
 #if defined(__EMSCRIPTEN__)
     return GlApi::Gles3;
 #else
-    const char* value = std::getenv("STRATA_GL_API");
-    if (!value || value[0] == '\0' || std::strcmp(value, "gl45") == 0) return GlApi::Gl45;
-    if (std::strcmp(value, "gles3") == 0) return GlApi::Gles3;
-    fail(STRATA_ERROR_INVALID_ARGUMENT, "STRATA_GL_API must be gl45 or gles3 (got '%s')", value);
+    return parseGlApi(std::getenv("STRATA_GL_API"));
 #endif
+}
+
+DriveSurfaceChoice chooseDriveSurface(int32_t surface, uint32_t flags, const char* override) {
+    DriveSurfaceChoice choice;
+    choice.surface = surface;
+    choice.flags = flags;
+    if (surface != STRATA_SURFACE_WINDOW) return choice;
+    if (override && std::strcmp(override, "headless") == 0) {
+        choice.outcome = DriveSurfaceChoice::Outcome::Headless;
+        choice.surface = STRATA_SURFACE_HEADLESS;
+        choice.flags &= ~static_cast<uint32_t>(STRATA_FLAG_VSYNC | STRATA_FLAG_HIDDEN_WINDOW);
+    } else if (override && *override && std::strcmp(override, "window") != 0) {
+        choice.outcome = DriveSurfaceChoice::Outcome::Invalid;
+    }
+    return choice;
 }
 
 const char* headlessMesaDriverOverride(bool has_dxg, const char* (*env)(const char* name)) {

@@ -69,12 +69,13 @@ std::unique_ptr<Engine> Engine::create(const EngineDesc& desc) {
     if (impl->drive->wasDriven() && raw.surface == STRATA_SURFACE_WINDOW) {
         // S5: a driven game asked for a window can be played with none.
         const char* override = std::getenv("STRATA_DRIVE_SURFACE");
-        if (override && std::strcmp(override, "headless") == 0) {
-            raw.surface = STRATA_SURFACE_HEADLESS;
-            raw.flags &= ~static_cast<uint32_t>(STRATA_FLAG_VSYNC | STRATA_FLAG_HIDDEN_WINDOW);
+        const platform::DriveSurfaceChoice choice = platform::chooseDriveSurface(raw.surface, raw.flags, override);
+        raw.surface = choice.surface;
+        raw.flags = choice.flags;
+        if (choice.outcome == platform::DriveSurfaceChoice::Outcome::Headless) {
             logf(LogLevel::Info, "STRATA_DRIVE_SURFACE=headless: the window is a %dx%d headless surface",
                  raw.width, raw.height);
-        } else if (override && *override && std::strcmp(override, "window") != 0) {
+        } else if (choice.outcome == platform::DriveSurfaceChoice::Outcome::Invalid) {
             logf(LogLevel::Warning, "STRATA_DRIVE_SURFACE must be headless or window (got '%s'); keeping the window",
                  override);
         }

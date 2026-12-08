@@ -27,6 +27,23 @@ enum class GlApi {
 // STRATA_GL_API value.
 GlApi requestedGlApi();
 
+// The API a STRATA_GL_API value names: nullptr, "" and "gl45" are Gl45, "gles3"
+// is Gles3. Throws strata::Error on anything else. requestedGlApi() is this
+// applied to the environment.
+GlApi parseGlApi(const char* value);
+
+// What STRATA_DRIVE_SURFACE does to the surface of a driven game that asked
+// for a window: "headless" turns it into a headless surface (and drops the
+// flags only a window has), "window", nullptr and "" keep it, anything else
+// keeps it too but is reported as invalid.
+struct DriveSurfaceChoice {
+    enum class Outcome { Unchanged, Headless, Invalid };
+    Outcome outcome = Outcome::Unchanged;
+    int32_t surface = STRATA_SURFACE_WINDOW;
+    uint32_t flags = 0;
+};
+DriveSurfaceChoice chooseDriveSurface(int32_t surface, uint32_t flags, const char* override);
+
 class Surface {
 public:
     virtual ~Surface() = default;

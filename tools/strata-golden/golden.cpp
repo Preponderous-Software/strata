@@ -29,7 +29,7 @@ int runCheck(const CheckOptions& options, SceneSource& scenes, SceneRenderer& re
              ArtifactSink& artifacts, Console& console) {
     const std::vector<SceneRef> refs = scenes.list(options.only);
     if (refs.empty()) {
-        console.err(sformat("no scenes found in %s\n", scenes.location().c_str()));
+        console.err(sformat("no scenes found in %s (missing directory, or no matching *.scene files)\n", scenes.location().c_str()));
         return 1;
     }
     artifacts.prepare();

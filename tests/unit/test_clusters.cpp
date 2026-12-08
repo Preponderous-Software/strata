@@ -168,3 +168,14 @@ TEST(a_crowded_cluster_keeps_its_brightest_lights) {
     }
     CHECK(assignLightsToClusters(c, {}).indices.empty());
 }
+
+TEST(cluster_slice_scale_matches_the_slice_formula) {
+    ClusterCamera p = perspectiveCamera();
+    CHECK_NEAR(clusterSliceScale(p), kClusterSlices / std::log(200.0 / 0.3), 1e-4);
+    // The scale reaches the last slice exactly at the far plane.
+    CHECK(clusterSlice(p.farPlane, p) == kClusterSlices - 1);
+    ClusterCamera o = orthographicCamera();
+    CHECK_NEAR(clusterSliceScale(o), kClusterSlices / (o.farPlane - o.nearPlane), 1e-6);
+    CHECK(clusterSlice(o.nearPlane, o) == 0);
+    CHECK(clusterSlice(o.farPlane, o) == kClusterSlices - 1);
+}

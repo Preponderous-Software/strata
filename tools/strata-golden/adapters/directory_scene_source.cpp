@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <exception>
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -13,7 +14,10 @@ DirectorySceneSource::DirectorySceneSource(std::string directory) : directory_(s
 
 std::vector<SceneRef> DirectorySceneSource::list(const std::string& only) {
     std::vector<fs::path> scenes;
-    for (const auto& entry : fs::directory_iterator(fs::path(directory_))) {
+    std::error_code ec;
+    fs::directory_iterator it(fs::path(directory_), ec);
+    if (ec) return {};  // missing or unreadable: no scenes, and the caller says so
+    for (const auto& entry : it) {
         const std::string name = entry.path().filename().string();
         if (entry.path().extension() == ".scene" && name[0] != '_') {
             if (only.empty() || entry.path().stem() == only) scenes.push_back(entry.path());

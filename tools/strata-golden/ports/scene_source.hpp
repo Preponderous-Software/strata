@@ -12,9 +12,8 @@ namespace strata::golden {
 // Contract:
 // - list(only) returns the test scenes sorted by ref: files named *.scene
 //   whose names do not start with '_' (those are includes), only the one
-//   named `only` when it is not empty. An unreadable location throws
-//   std::filesystem::filesystem_error, which nothing catches (the tool stops,
-//   as it always has).
+//   named `only` when it is not empty. A missing or unreadable
+//   location yields an empty list, never an exception.
 // - location() names where the scenes are, for messages.
 // - load(ref) reads one scene, by a ref from list() or a path the user gave.
 //   A scene that does not parse is a value: ok false and the parser's message.
