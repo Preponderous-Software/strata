@@ -328,6 +328,14 @@ with strata.Engine(lib, 640, 360) as engine:  # headless by default
     engine.save_screenshot_png("out.png")
 ```
 
+A headless engine can write an animation without a second tool.
+`strata.write_gif(frames, "orbit.gif", fps=24, colors=128)` takes the
+`read_pixels()` results and writes a GIF with one palette for the whole
+animation (no flicker, no dithering) and only the changed rectangle of each
+later frame, in plain Python. `strata.FramePipe("orbit.mp4", fps=30)` streams
+frames to ffmpeg when it is installed. See `examples/python/orbit_gif.py`;
+neither is part of the C ABI.
+
 The library is never bundled. `strata.load_release(version, sha256)`
 downloads the release's bare library (`libstrata-<v>-linux-x64.so` or
 `strata-<v>-win-x64.dll`) into a per-user cache. It checks the file against
