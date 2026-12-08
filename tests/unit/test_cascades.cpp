@@ -189,6 +189,7 @@ TEST(fit_distance_is_capped_floored_and_falls_back_with_nothing_in_front) {
     CHECK_NEAR(fitShadowDistance(in.view, nullptr, 0, in.nearPlane, in.farPlane, 150.0f), 150.0, 1e-4);
     const strata::render::Aabb behind{glm::vec3(10, 20, 100), glm::vec3(20, 30, 120)};  // behind the camera
     CHECK_NEAR(fitShadowDistance(in.view, &behind, 1, in.nearPlane, in.farPlane, 150.0f), 150.0, 1e-4);
+}
 
 TEST(light_rotation_looks_along_minus_to_light_and_has_no_translation) {
     const glm::vec3 toLight = glm::normalize(glm::vec3(0.4f, 0.8f, 0.3f));
