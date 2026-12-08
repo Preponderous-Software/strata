@@ -79,9 +79,18 @@ grows with its slice of the distance from the near plane to `shadow_distance`.
   read well, but small markers may cast none. Use four cascades
   (`cascade_count = 4`, the default) so the near ground keeps fine texels. If
   you need detail everywhere, raise `shadow_map_size` (up to 4096).
-- The engine does not yet fit `shadow_distance` to the view automatically;
-  that is tracked in issue #100. Until then, set it from the distance between
-  the eye and the far edge of what the camera frames.
+- Set `shadow_distance` to 0 (`STRATA_SHADOW_DISTANCE_FIT`, ABI 1.23) to
+  have the engine fit it to the view every frame: the depth of the farthest
+  corner of the terrain tile's, the visible lit meshes' (instanced ones through
+  every instance) and this frame's primitives' bounding boxes, rounded up to
+  the next step of 2^(1/4) and kept between twice the near plane and the far
+  plane. A host that moves between a close follow shot and a whole-map view
+  then needs no per-shot value. The rounding keeps the cascades' size from
+  changing every frame, which would shimmer. The distance errs long: a box
+  that reaches behind the camera or past the frustum's sides counts in full,
+  and one far-off mesh (a huge backdrop) stretches it to the far plane. Set an
+  explicit value when you want the finest texels. The `shadow_fit_map` golden
+  is a 384-unit map seen from 470 units up.
 
 ## Marker size
 
@@ -101,7 +110,6 @@ next to 3-unit hills dominates the frame.
 
 ## Not covered
 
-- Fitting `shadow_distance` to the view automatically (issue #100).
 - Water planes and the horizon colour at grazing angles (issue #98).
 - Low-sun lighting, which is the same at every scale. Why a sun near the
   horizon draws a dark frame, and the light levels that brighten it, are

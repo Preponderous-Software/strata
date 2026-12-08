@@ -103,4 +103,20 @@ Cascades computeCascades(const CascadeInput& in) {
     return out;
 }
 
+float fitShadowDistance(const glm::mat4& view, const Aabb* boxes, size_t count, float nearPlane, float farPlane,
+                        float fallback) {
+    float deepest = 0.0f;
+    for (size_t i = 0; i < count; ++i) {
+        for (int corner = 0; corner < 8; ++corner) {
+            const glm::vec3 p((corner & 1) ? boxes[i].max.x : boxes[i].min.x,
+                              (corner & 2) ? boxes[i].max.y : boxes[i].min.y,
+                              (corner & 4) ? boxes[i].max.z : boxes[i].min.z);
+            deepest = std::max(deepest, -(view * glm::vec4(p, 1.0f)).z);
+        }
+    }
+    if (!(deepest > nearPlane) || !std::isfinite(deepest)) return fallback;
+    const float stepped = std::exp2(std::ceil(std::log2(deepest) * 4.0f) / 4.0f);
+    return std::max(std::min(stepped, farPlane), std::min(nearPlane * 2.0f, farPlane));
+}
+
 }  // namespace strata::render

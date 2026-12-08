@@ -161,3 +161,32 @@ TEST(orthographic_slice_sphere_is_the_box_diagonal) {
     CHECK_NEAR(centre, 22.0, 1e-5);
     CHECK_NEAR(radius, 13.0, 1e-4);  // sqrt(3^2 + 4^2 + 12^2)
 }
+
+// ABI 1.23: shadow_distance 0 fits the view to the scene.
+
+TEST(fit_distance_is_the_deepest_corner_rounded_up_to_a_quarter_octave) {
+    const CascadeInput in = baseInput();  // the eye is at (10, 20, 30), looking at the origin
+    const strata::render::Aabb ground{glm::vec3(-100, -1, -100), glm::vec3(100, 0, 100)};
+    const float fit = fitShadowDistance(in.view, &ground, 1, in.nearPlane, in.farPlane, 150.0f);
+    float deepest = 0.0f;
+    for (int corner = 0; corner < 8; ++corner) {
+        const glm::vec3 p((corner & 1) ? 100.0f : -100.0f, (corner & 2) ? 0.0f : -1.0f, (corner & 4) ? 100.0f : -100.0f);
+        deepest = std::max(deepest, -(in.view * glm::vec4(p, 1.0f)).z);
+    }
+    CHECK(fit >= deepest);
+    CHECK(fit < deepest * 1.19f);  // 2^(1/4) is 1.189
+    // The same scene a little deeper changes nothing unless it crosses a step.
+    const strata::render::Aabb nudged{ground.min, ground.max + glm::vec3(0.0f, 0.0f, 0.1f)};
+    CHECK_NEAR(fitShadowDistance(in.view, &nudged, 1, in.nearPlane, in.farPlane, 150.0f), fit, 1e-3);
+}
+
+TEST(fit_distance_is_capped_floored_and_falls_back_with_nothing_in_front) {
+    const CascadeInput in = baseInput();
+    const strata::render::Aabb huge{glm::vec3(-5000, 0, -5000), glm::vec3(5000, 1, 5000)};
+    CHECK_NEAR(fitShadowDistance(in.view, &huge, 1, in.nearPlane, in.farPlane, 150.0f), in.farPlane, 1e-4);
+    const strata::render::Aabb tiny{glm::vec3(9.9f, 19.9f, 29.0f), glm::vec3(10.1f, 20.1f, 29.2f)};  // right at the eye
+    CHECK_NEAR(fitShadowDistance(in.view, &tiny, 1, in.nearPlane, in.farPlane, 150.0f), 2.0 * in.nearPlane, 1e-4);
+    CHECK_NEAR(fitShadowDistance(in.view, nullptr, 0, in.nearPlane, in.farPlane, 150.0f), 150.0, 1e-4);
+    const strata::render::Aabb behind{glm::vec3(10, 20, 100), glm::vec3(20, 30, 120)};  // behind the camera
+    CHECK_NEAR(fitShadowDistance(in.view, &behind, 1, in.nearPlane, in.farPlane, 150.0f), 150.0, 1e-4);
+}

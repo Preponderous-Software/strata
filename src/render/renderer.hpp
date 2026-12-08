@@ -119,6 +119,9 @@ private:
     // with an instance buffer of that many StrataMeshInstance.
     uint32_t addMeshEntry(const StrataMesh& mesh, const float* uvs, uint32_t texture, uint32_t flags,
                           uint32_t maxInstances = 0);
+    // ABI 1.23: the world-space boxes of what is drawn this frame (terrain, meshes, primitives), the
+    // input of fitShadowDistance.
+    std::vector<Aabb> sceneBounds() const;
     void shadowPass(const Cascades& cascades);
     void ensurePointShadowMaps(int cubes);
     void pointShadowPass();
@@ -146,6 +149,7 @@ private:
     // The terrain tile (T1): its own mesh and pipelines.
     rhi::BufferHandle terrainVertices_, terrainIndices_;
     uint32_t terrainIndexCount_ = 0;
+    Aabb terrainBounds_;  // world space, for shadow_distance 0 (ABI 1.23)
     rhi::PipelineHandle terrainLegacyPipeline_, terrainSunPipeline_, terrainShadowPipeline_,
         terrainPointShadowPipeline_;
 
@@ -187,6 +191,7 @@ private:
         // copies from its instance buffer and is skipped by picking.
         uint32_t maxInstances = 0;
         uint32_t instanceCount = 0;
+        Aabb instanceBounds;  // model space: pick.bounds carried through every instance's matrix
         rhi::BufferHandle instances;
         // ABI 1.8: a CPU copy of the model-space positions and indices, and
         // their bounds, for picking.

@@ -476,6 +476,40 @@ class Render(unittest.TestCase):
             with self.assertRaises(strata.StrataError) as caught:
                 engine.set_point_lights(many[:33])
             self.assertEqual(caught.exception.status, strata.ERROR_INVALID_ARGUMENT)
+    def test_abi_1_23_shadow_distance_zero_fits_the_view(self):
+        """ABI 1.23: shadow_distance 0 fits the shadows to the scene, so a
+        tower 400 units away casts its shadow where the default 150 loses it;
+        a negative distance is still refused."""
+        if self.lib.abi_minor < 23:
+            self.skipTest("library older than ABI 1.23")
+        items = (strata.RenderItem * 2)(
+            strata.RenderItem(strata.PRIMITIVE_CUBE, (0, -0.5, -200), (900, 1, 900), (0.6, 0.6, 0.6, 1)),
+            strata.RenderItem(strata.PRIMITIVE_CUBE, (0, 30, -380), (40, 60, 40), (0.7, 0.6, 0.5, 1)))
+
+        def brightness(distance):
+            with strata.Engine(self.lib, 96, 54) as engine:
+                engine.set_camera(self.lib.look_at((0, 60, 60), (0, 0, -300), fov_y_degrees=50, aspect=96 / 54,
+                                                   far_plane=1200))
+                sun = self.lib.lighting_defaults(strata.LIGHTING_SUN)
+                sun.time_of_day = 0.32
+                sun.fog = 0
+                sun.shadow_distance = distance
+                engine.set_lighting(sun)
+                engine.begin_frame(clear_color=(0, 0, 0, 1))
+                engine.submit_primitives(items)
+                engine.end_frame()
+                pixels = engine.read_pixels()[0]
+                return sum(pixels[i] for i in range(0, len(pixels), 4))
+
+        default, fitted = brightness(150.0), brightness(strata.SHADOW_DISTANCE_FIT)
+        self.assertLess(fitted, default)  # the far tower's shadow is there
+        with self.assertRaises(strata.StrataError) as caught:
+            with strata.Engine(self.lib, 16, 16) as engine:
+                bad = self.lib.lighting_defaults(strata.LIGHTING_SUN)
+                bad.shadow_distance = -1.0
+                engine.set_lighting(bad)
+        self.assertEqual(caught.exception.status, strata.ERROR_INVALID_ARGUMENT)
+
     def test_instanced_mesh_draws_what_one_mesh_per_copy_draws(self):
         """ABI 1.22: one instanced mesh with N (model, tint) copies draws the
         pixels N ordinary meshes with those model matrices and colours draw,

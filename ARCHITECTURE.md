@@ -61,7 +61,8 @@ Emscripten builds always use GLES 3.0.
   1.18: a host context whose GL state is not kept, `STRATA_FLAG_NO_HOST_STATE`;
   1.19: hidden meshes and engine-made flat normals; 1.20: mesh materials,
   spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
-  clustered light culling; 1.22: instanced meshes).
+  clustered light culling; 1.22: instanced meshes; 1.23: `shadow_distance` 0 fits the
+  shadows to the view).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
@@ -220,6 +221,10 @@ renderer. The C# harness reproduces the C++ golden with zero differing pixels.
   - 1–4 cascades in one `GL_TEXTURE_2D_ARRAY` of `DEPTH_COMPONENT32F`, with
     2048² per cascade by default.
   - Practical split scheme: λ = 0.6, from the near plane to `shadow_distance`.
+    `shadow_distance` 0 (ABI 1.23) is replaced each frame by the deepest
+    view-space corner of the terrain, visible lit mesh (through its instances)
+    and primitive bounding boxes, rounded up to a 2^(1/4) step, within
+    [2 × near, far] (`fitShadowDistance`, `Renderer::sceneBounds`).
   - Each cascade fits a **bounding sphere** of its frustum slice, so its size
     is constant as the camera turns. The radius is quantised to 1/16 unit.
   - The centre is snapped to whole shadow texels in a light space that rotates

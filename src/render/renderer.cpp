@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -70,6 +71,7 @@ static_assert(sizeof(PointLightUniforms) == 16 + 2 * 16 * STRATA_MAX_POINT_LIGHT
               "PointLightUniforms must match the std140 PointLights block");
 
 constexpr uint32_t kInstanceStride = sizeof(StrataRenderItem);
+constexpr float kDefaultShadowDistance = 150.0f;  // what shadow_distance 0 (fit) falls back to with nothing to fit
 
 // std140 mirror of the Mesh block in shaders.hpp.
 struct MeshUniforms {
@@ -508,8 +510,9 @@ void Renderer::validateLighting(const StrataLighting& l) {
         if (l.shadow_map_size < 256 || l.shadow_map_size > 4096) {
             fail(STRATA_ERROR_INVALID_ARGUMENT, "shadow_map_size must be 256..4096 (got %d)", l.shadow_map_size);
         }
-        if (!(l.shadow_distance > 0.0f) || !finite(l.shadow_distance)) {
-            fail(STRATA_ERROR_INVALID_ARGUMENT, "shadow_distance must be positive (got %g)",
+        if (!(l.shadow_distance >= 0.0f) || !finite(l.shadow_distance)) {
+            fail(STRATA_ERROR_INVALID_ARGUMENT,
+                 "shadow_distance must be positive, or 0 to fit the view to the scene (got %g)",
                  static_cast<double>(l.shadow_distance));
         }
         if (!(l.split_lambda >= 0.0f && l.split_lambda <= 1.0f)) {
@@ -678,6 +681,16 @@ void Renderer::setTerrain(const StrataTerrainTile* tile) {
     terrainVertices_ = vertices;
     terrainIndices_ = indices;
     terrainIndexCount_ = static_cast<uint32_t>(mesh.indices.size());
+    // ABI 1.23: its world-space box, from the heights.
+    float low = tile->heights[0], high = tile->heights[0];
+    for (int32_t i = 1; i < tile->samples_x * tile->samples_z; ++i) {
+        low = std::min(low, tile->heights[i]);
+        high = std::max(high, tile->heights[i]);
+    }
+    const glm::vec3 origin(tile->origin[0], tile->origin[1], tile->origin[2]);
+    terrainBounds_.min = origin + glm::vec3(0.0f, low, 0.0f);
+    terrainBounds_.max = origin + glm::vec3((tile->samples_x - 1) * tile->cell_size, high,
+                                            (tile->samples_z - 1) * tile->cell_size);
 }
 
 uint32_t Renderer::addMesh(const StrataMesh& m) { return addMeshEntry(m, nullptr, 0, 0); }
@@ -726,6 +739,20 @@ std::string modelProblem(const float* model) {
     return {};
 }
 
+// The box that holds `box` carried through `m`.
+Aabb transformBox(const glm::mat4& m, const Aabb& box) {
+    Aabb out;
+    out.min = glm::vec3(std::numeric_limits<float>::max());
+    out.max = glm::vec3(std::numeric_limits<float>::lowest());
+    for (int corner = 0; corner < 8; ++corner) {
+        const glm::vec3 p(m * glm::vec4((corner & 1) ? box.max.x : box.min.x, (corner & 2) ? box.max.y : box.min.y,
+                                        (corner & 4) ? box.max.z : box.min.z, 1.0f));
+        out.min = glm::min(out.min, p);
+        out.max = glm::max(out.max, p);
+    }
+    return out;
+}
+
 }  // namespace
 
 void Renderer::setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count) {
@@ -753,6 +780,12 @@ void Renderer::setMeshInstances(uint32_t id, const StrataMeshInstance* instances
         }
         if (count > 0) device_.updateBuffer(entry.instances, 0, count * sizeof(StrataMeshInstance), instances);
         entry.instanceCount = count;
+        entry.instanceBounds = Aabb{};
+        for (uint32_t i = 0; i < count; ++i) {  // ABI 1.23: for shadow_distance 0
+            const Aabb box = transformBox(glm::make_mat4(instances[i].model), entry.pick.bounds);
+            entry.instanceBounds.min = i == 0 ? box.min : glm::min(entry.instanceBounds.min, box.min);
+            entry.instanceBounds.max = i == 0 ? box.max : glm::max(entry.instanceBounds.max, box.max);
+        }
         return;
     }
     fail(STRATA_ERROR_INVALID_ARGUMENT, "mesh: no mesh with id %u", id);
@@ -1490,6 +1523,33 @@ void Renderer::drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pas
     }
 }
 
+std::vector<Aabb> Renderer::sceneBounds() const {
+    std::vector<Aabb> boxes;
+    if (terrainIndexCount_ > 0) boxes.push_back(terrainBounds_);
+    for (const MeshEntry& entry : meshes_) {
+        // What the shadow passes draw and the lit shaders shade.
+        if (!entry.visible || (entry.flags & (STRATA_MESH_TRANSLUCENT | STRATA_MESH_UNLIT))) continue;
+        if (entry.maxInstances > 0 && entry.instanceCount == 0) continue;
+        boxes.push_back(transformBox(entry.model, entry.maxInstances > 0 ? entry.instanceBounds : entry.pick.bounds));
+    }
+    for (size_t kind = 0; kind < perKind_.size(); ++kind) {
+        if (perKind_[kind].empty()) continue;
+        // Half extents of the unit shapes before scale; capsules and cylinders are 2 tall.
+        const float halfHeight = (kind == STRATA_PRIMITIVE_CAPSULE || kind == STRATA_PRIMITIVE_CYLINDER) ? 1.0f : 0.5f;
+        Aabb box;
+        box.min = glm::vec3(std::numeric_limits<float>::max());
+        box.max = glm::vec3(std::numeric_limits<float>::lowest());
+        for (const StrataRenderItem& item : perKind_[kind]) {
+            const glm::vec3 position(item.position[0], item.position[1], item.position[2]);
+            const glm::vec3 half(0.5f * item.scale[0], halfHeight * item.scale[1], 0.5f * item.scale[2]);
+            box.min = glm::min(box.min, position - glm::abs(half));
+            box.max = glm::max(box.max, position + glm::abs(half));
+        }
+        boxes.push_back(box);
+    }
+    return boxes;
+}
+
 void Renderer::shadowPass(const Cascades& cascades) {
     for (int i = 0; i < cascades.count; ++i) {
         const auto index = static_cast<size_t>(i);
@@ -1655,6 +1715,11 @@ void Renderer::endFrame() {
             input.nearPlane = camera_.near_plane;
             input.farPlane = camera_.far_plane;
             input.shadowDistance = lighting_.shadow_distance;
+            if (lighting_.shadow_distance == 0.0f) {  // ABI 1.23: fit the view to the scene
+                const std::vector<Aabb> boxes = sceneBounds();
+                input.shadowDistance = fitShadowDistance(input.view, boxes.data(), boxes.size(), input.nearPlane,
+                                                         input.farPlane, kDefaultShadowDistance);
+            }
             input.count = lighting_.cascade_count;
             input.lambda = lighting_.split_lambda;
             input.mapSize = lighting_.shadow_map_size;

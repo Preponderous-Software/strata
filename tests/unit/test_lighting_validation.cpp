@@ -66,6 +66,10 @@ TEST(lighting_validation_errors_name_the_rejected_value) {
     CHECK(mentions(rejection(l), "shadow_distance", "(got -3)"));
 
     l = goodSun();
+    l.shadow_distance = 0.0f;  // ABI 1.23: fit to the view
+    CHECK(rejection(l).empty());
+
+    l = goodSun();
     l.latitude_degrees = 95.0f;
     CHECK(mentions(rejection(l), "time_of_day 0.4", "latitude 95"));
 

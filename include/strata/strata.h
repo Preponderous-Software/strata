@@ -111,9 +111,11 @@
  *        STRATA_LIGHT_CULLING_*, STRATA_MAX_CLUSTERED_LIGHTS, StrataLightStats,
  *        strata_get_light_stats)
  *   1.22 instanced meshes (StrataMeshInstance, strata_add_instanced_mesh,
- *        strata_set_mesh_instances, STRATA_MAX_MESH_INSTANCES) */
+ *        strata_set_mesh_instances, STRATA_MAX_MESH_INSTANCES)
+ *   1.23 shadow_distance 0 fits the shadows to the view
+ *        (STRATA_SHADOW_DISTANCE_FIT) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 22u
+#define STRATA_ABI_MINOR 23u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -247,6 +249,21 @@ enum {
     STRATA_LIGHTING_SPACE = 2
 };
 
+/* ABI 1.23. StrataLighting.shadow_distance 0: fit the shadows to the view. Every
+ * frame the engine takes the greatest depth from the eye (along the view
+ * direction) of any corner of the bounding boxes of the terrain tile, the
+ * visible lit meshes (instanced ones through every instance) and this frame's
+ * primitives, rounds it up to the next step of 2^(1/4) (so the cascades change
+ * size in jumps, not continuously, which would shimmer) and uses it as the
+ * shadow distance, within [2 * near plane, far plane]. A map seen whole from
+ * 470 units up then has shadows from its far mountains too, with no per-shot
+ * retuning. The box may reach beyond the frustum's sides or behind the
+ * camera, so the distance errs long, not short: set an explicit value for the
+ * finest texels. With nothing in front of the camera it is the default 150.
+ * A library older than 1.23 rejects 0 (STRATA_ERROR_INVALID_ARGUMENT): check
+ * strata_abi_minor() >= 23 first. */
+#define STRATA_SHADOW_DISTANCE_FIT 0.0f
+
 typedef struct StrataLighting {
     int32_t mode;               /* STRATA_LIGHTING_* */
     float legacy_direction[3];  /* LEGACY: direction the light travels */
@@ -258,7 +275,10 @@ typedef struct StrataLighting {
     float shadow_distance;      /* SUN: furthest distance from the eye that receives shadows (capped at the
                                    camera's far plane). Scale it to the scene: the default 150 suits a
                                    village; for a scene a few units across use a few times its size,
-                                   or small objects lose their shadows (see ARCHITECTURE.md) */
+                                   or small objects lose their shadows (see ARCHITECTURE.md). 0
+                                   (STRATA_SHADOW_DISTANCE_FIT, ABI 1.23) fits it to the view each frame:
+                                   the depth of the farthest terrain, mesh or primitive in the scene,
+                                   see STRATA_SHADOW_DISTANCE_FIT */
     float split_lambda;         /* SUN: 0 uniform .. 1 logarithmic cascade splits */
     int32_t fog;                /* SUN: non-zero enables distance fog */
 } StrataLighting;

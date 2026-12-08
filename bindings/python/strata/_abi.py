@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 22
+ABI_MINOR = 23
 
 # ---------------------------------------------------------------- status
 
@@ -73,6 +73,7 @@ MAX_SHADOWED_POINT_LIGHTS = 4  # ABI 1.2
 MAX_MESHES = 256  # ABI 1.4
 MAX_MESH_VERTICES = 16777216  # ABI 1.4
 MAX_MESH_INSTANCES = 1048576  # ABI 1.22
+SHADOW_DISTANCE_FIT = 0.0  # ABI 1.23: Lighting.shadow_distance 0 fits the shadows to the view
 
 MAX_TEXTURES = 256  # ABI 1.7
 MAX_TEXTURE_SIZE = 8192  # ABI 1.7
@@ -625,7 +626,7 @@ __all__ = [
     for _name, _value in list(globals().items())
     if not _name.startswith("_")
     and (
-        (_name.isupper() and isinstance(_value, (int, tuple, dict)))
+        (_name.isupper() and isinstance(_value, (int, float, tuple, dict)))
         or (isinstance(_value, type) and _value is not Structure and issubclass(_value, (Structure, Exception)))
     )
 ] + ["GetProcAddressFn", "LogFn", "bind", "check_layouts"]

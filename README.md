@@ -149,7 +149,7 @@ texture updates and relative mouse mode (ABI 1.8); `v0.3.0` static meshes
 and a terrain tile (**T1**); and `v0.1.0` the skeleton and lighting
 **L1–L2**. The C ABI is 1.21 (`v0.12.0`: materials, spot lights, an
 orthographic camera, colour output and clustered light culling; instanced
-meshes in 1.22, unreleased): each addition is compatible, and every ABI
+meshes in 1.22 and a shadow distance that fits the view in 1.23, unreleased): each addition is compatible, and every ABI
 1.0 host still works.
 
 | Milestone | What it is | Golden images |
@@ -179,6 +179,7 @@ meshes in 1.22, unreleased): each addition is compatible, and every ABI
 | Materials, spot lights, ortho camera, output *(ABI 1.20)* | `strata_set_mesh_material`: alpha cutout in every pass (shadows included), emission (colour × strength × optional texture), tangent-space normal maps with no mesh tangents, two-sided faces; `STRATA_TEXTURE_SRGB`; `strata_set_spot_lights` (32 cone lights, shadowed ones sharing the four cube maps); `strata_camera_ortho` with shadow cascades fitted to the orthographic box; `strata_set_color_output` (exposure, Reinhard or ACES tonemap, sRGB encode) | `mat_cutout_shadows`, `mat_emissive_night`, `mat_normal_map`, `light_spot_cones`, `cam_ortho_shadows`, `output_srgb_aces` |
 | Clustered light culling *(ABI 1.21)* | `strata_set_light_culling(engine, STRATA_LIGHT_CULLING_CLUSTERED)`: up to 4096 point and 4096 spot lights, listed per cluster of a 16 × 9 × 24 view-frustum grid on the CPU each frame, so each fragment evaluates only the lights that reach it (WebGL 2 friendly: the lists are a float texture); off by default, where the 32 + 32 cap and its exact pixels stay; `strata_get_light_stats` | `light_clustered_street_night` (240 point and 16 spot lights) |
 | Instanced meshes *(ABI 1.22, unreleased)* | `strata_add_instanced_mesh` and `strata_set_mesh_instances`: one mesh uploaded once and drawn once per `StrataMeshInstance` (a 4 x 4 and a tint) in one instanced draw call a pass, shadows included; not picked by `strata_raycast_meshes`; `add_instanced_mesh` and `set_mesh_instances` in Python | `mesh_instanced` (twenty tinted trees from one mesh; its scene also checks a ray passes through them) |
+| Shadow distance that fits the view *(ABI 1.23, unreleased)* | `StrataLighting.shadow_distance` 0 (`STRATA_SHADOW_DISTANCE_FIT`): each frame the shadow distance is the depth of the farthest terrain, mesh or primitive in the scene (rounded up to a 2^(1/4) step, capped at the far plane), so a map seen whole keeps its far mountains' shadows; `SHADOW_DISTANCE_FIT` in Python | `shadow_fit_map` (a 384-unit map seen from 470 units) |
 
 <p align="center">
   <img src="docs/media/materials-goldens.png" width="640" alt="The six ABI 1.20 goldens in a captioned grid: alpha cutout with holey shadows, emissive windows at night, normal maps, spot-light cones, an orthographic camera over pillars, and sRGB output with the ACES tonemap.">
