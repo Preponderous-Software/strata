@@ -145,7 +145,7 @@ TEST(golden_check_only_and_no_scenes) {
     none.options.only = "zzz";
     none.scenes.scenes["a"] = sceneOfWidth(4);
     CHECK(none.check() == 1);
-    CHECK(none.console.text == "!no scenes found in mem:\n");
+    CHECK(none.console.text == "!no scenes found in mem: (missing directory, or no matching *.scene files)\n");
     CHECK(none.artifacts.prepared == 0);  // nothing is made before scenes are found
     CHECK(none.renderer.renders == 0);
 }
@@ -229,13 +229,7 @@ TEST(directory_scene_source_lists_tests_sorted_and_skips_includes) {
     const Loaded bad = source.load(all[2].ref);
     CHECK(!bad.ok);
     CHECK(!bad.error.empty());
-    bool threw = false;
-    try {
-        DirectorySceneSource(t.path.string() + "/missing").list("");
-    } catch (const fs::filesystem_error&) {
-        threw = true;
-    }
-    CHECK(threw);  // an unreadable directory still stops the tool
+    CHECK(DirectorySceneSource(t.path.string() + "/missing").list("").empty());  // no throw: runCheck reports it
 }
 
 TEST(png_golden_directory_and_file_sink_round_trip) {

@@ -180,3 +180,14 @@ TEST(ray_pick_nearest_of_several_meshes) {
     CHECK(best == 2);
     CHECK_NEAR(bestHit.distance, 3.5, 1e-5);
 }
+
+TEST(compute_bounds_pads_and_handles_empty_and_flat_meshes) {
+    const strata::render::Aabb none = strata::render::computeBounds(nullptr, 0);
+    CHECK(none.min == glm::vec3(0.0f) && none.max == glm::vec3(0.0f));
+    const float flat[] = {-1, 0, -1, 1, 0, -1, 1, 0, 1};  // a triangle in the y = 0 plane
+    const strata::render::Aabb box = strata::render::computeBounds(flat, 3);
+    CHECK(box.min.x < -1.0f && box.max.x > 1.0f);
+    CHECK(box.min.y < 0.0f && box.max.y > 0.0f);  // non-zero thickness
+    CHECK(box.min.z < -1.0f && box.max.z > 1.0f);
+    CHECK(box.max.x - 1.0f < 1e-3f);
+}

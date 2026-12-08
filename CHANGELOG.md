@@ -30,6 +30,14 @@ additions are compatible: `STRATA_ABI_VERSION` stays 1.
   `FileNotFoundError` when ffmpeg is missing. `examples/python/orbit_gif.py`
   renders an orbit and writes it; `tests/python/test_animation.py` decodes
   the GIF with an independent decoder and checks it (Closes #101).
+- `strata-golden check` with a missing or unreadable scenes directory now
+  reports `no scenes found in <dir>` and exits 1; it used to abort with an
+  uncaught `std::filesystem_error`. No ABI change.
+- Tests: unit tests for `lightRotation`, `clusterSliceScale` and
+  `computeBounds`, which had none of their own, and for the engine's two
+  start-up environment switches (`STRATA_GL_API`, `STRATA_DRIVE_SURFACE`),
+  now pure functions in `src/platform/surface.cpp` (`parseGlApi`,
+  `chooseDriveSurface`) that `Engine::create` calls. No behaviour change.
 
 - Instanced meshes (ABI 1.22; C#, Python; compatible, `STRATA_ABI_VERSION`
   stays 1):
