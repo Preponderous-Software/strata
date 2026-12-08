@@ -382,7 +382,7 @@ class Engine:
         self._call("strata_set_light_culling", mode)
 
     def set_overlay_order(self, order: int) -> None:
-        """ABI 1.23. OVERLAY_ORDER_RECTS_FIRST (the default: every rectangle,
+        """ABI 1.24. OVERLAY_ORDER_RECTS_FIRST (the default: every rectangle,
         then the text) or OVERLAY_ORDER_SUBMISSION (rectangles and screen text
         drawn in the order they were submitted)."""
         self._call("strata_set_overlay_order", order)

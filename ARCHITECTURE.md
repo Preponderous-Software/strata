@@ -62,7 +62,7 @@ Emscripten builds always use GLES 3.0.
   1.19: hidden meshes and engine-made flat normals; 1.20: mesh materials,
   spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
   clustered light culling; 1.22: instanced meshes; 1.23: `shadow_distance` 0 fits the
-  shadows to the view).
+  shadows to the view; 1.24: the overlay draw order).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
@@ -546,7 +546,7 @@ drawing. They are frame inputs like primitives (submitted between
 - **Rectangles (ABI 1.11).** `strata_submit_rects` adds filled, alpha-blended
   screen rectangles, drawn in the text pass as one instanced draw before the
   glyphs, so a panel backs the text drawn over it.
-- **Overlay order (ABI 1.23).** `strata_set_overlay_order` with
+- **Overlay order (ABI 1.24).** `strata_set_overlay_order` with
   `STRATA_OVERLAY_ORDER_SUBMISSION` records each submission as a run (a
   range of rectangles or of glyphs) and draws the runs in submission order
   instead, so a rectangle submitted after text covers it. World labels stay

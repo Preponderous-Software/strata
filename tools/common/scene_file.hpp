@@ -36,7 +36,7 @@
 //   rect_after <x> <y> <w> <h> <r g b a>
 //                                 (ABI 1.23: a rectangle submitted after the text, so under
 //                                  'overlay_order submission' it covers the text)
-//   overlay_order rects_first|submission   (ABI 1.23: strata_set_overlay_order)
+//   overlay_order rects_first|submission   (ABI 1.24: strata_set_overlay_order)
 //   text <x> <y> <pixel_size> <r g b a> [shadow] : <text to the end of the line>
 //   label <x y z> <dx> <dy> <pixel_size> <r g b a> [shadow] : <text>
 //                                 (ABI 1.14: text anchored at a world point, offset dx dy pixels)
@@ -157,8 +157,8 @@ struct Scene {
     std::vector<StrataLineVertex> lines;
     std::vector<StrataLineVertex> linesOnTop;  // ABI 1.11
     std::vector<StrataRect> rects;             // ABI 1.11
-    std::vector<StrataRect> rectsAfterText;    // ABI 1.23: submitted after the screen text
-    int32_t overlayOrder = -1;                 // ABI 1.23: STRATA_OVERLAY_ORDER_*, or -1 for unset
+    std::vector<StrataRect> rectsAfterText;    // ABI 1.24: submitted after the screen text
+    int32_t overlayOrder = -1;                 // ABI 1.24: STRATA_OVERLAY_ORDER_*, or -1 for unset
     std::vector<StrataWideLineVertex> wideLines[4];  // ABI 1.13, indexed by their STRATA_LINES_* flags
     std::vector<StrataPoint> points;
     struct Text {

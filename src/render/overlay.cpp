@@ -615,7 +615,7 @@ int Overlay::drawText(rhi::TargetHandle target, int width, int height, const Str
         ++draws;
     };
     if (order_ == STRATA_OVERLAY_ORDER_SUBMISSION) {
-        // ABI 1.23: world labels underneath, then each run as submitted.
+        // ABI 1.24: world labels underneath, then each run as submitted.
         drawGlyphRange(0, worldGlyphs);
         for (const Run& run : runs_) {
             if (run.rect) {

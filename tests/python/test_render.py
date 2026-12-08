@@ -638,9 +638,9 @@ class Render(unittest.TestCase):
             self.assertEqual(frame(), {0})
             engine.remove_mesh(mesh)
 
-    def test_abi_1_23_overlay_order_layers_rects_and_text_as_submitted(self):
+    def test_abi_1_24_overlay_order_layers_rects_and_text_as_submitted(self):
         if not self.lib.has("strata_set_overlay_order"):
-            self.skipTest("library older than ABI 1.23")
+            self.skipTest("library older than ABI 1.24")
 
         def draw(engine, order=None):
             if order is not None:

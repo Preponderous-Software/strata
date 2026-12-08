@@ -47,7 +47,7 @@ namespace Strata.Interop {
         public const uint OutputSrgb = 0x1u, OutputTonemapReinhard = 0x2u, OutputTonemapAces = 0x4u;  // ABI 1.20
         public const int LightCullingNone = 0, LightCullingClustered = 1;  // ABI 1.21
         public const int MaxClusteredLights = 4096, MaxLightsPerCluster = 256;  // ABI 1.21
-        public const int OverlayOrderRectsFirst = 0, OverlayOrderSubmission = 1;  // ABI 1.23
+        public const int OverlayOrderRectsFirst = 0, OverlayOrderSubmission = 1;  // ABI 1.24
 
         public const int MaxPointLights = 32;  // ABI 1.1
         public const uint PointLightCastShadows = 0x1u;  // ABI 1.2
@@ -393,7 +393,7 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_color_output(IntPtr engine, uint flags, float exposure);
         /// <summary>ABI 1.21. LightCullingNone (the default, at most 32 lights a list) or LightCullingClustered (up to MaxClusteredLights a list); back to None with more lights set is STRATA_ERROR_INVALID_STATE.</summary>
         [DllImport(Library)] public static extern int strata_set_light_culling(IntPtr engine, int mode);
-        /// <summary>ABI 1.23. OverlayOrderRectsFirst (the default: every rectangle, then the text) or OverlayOrderSubmission (rectangles and screen text in the order submitted).</summary>
+        /// <summary>ABI 1.24. OverlayOrderRectsFirst (the default: every rectangle, then the text) or OverlayOrderSubmission (rectangles and screen text in the order submitted).</summary>
         [DllImport(Library)] public static extern int strata_set_overlay_order(IntPtr engine, int order);
         /// <summary>ABI 1.21. The light culling's numbers for the most recent end_frame.</summary>
         [DllImport(Library)] public static extern int strata_get_light_stats(IntPtr engine, StrataLightStats* stats);

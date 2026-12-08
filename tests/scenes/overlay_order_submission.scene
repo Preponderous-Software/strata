@@ -1,4 +1,4 @@
-# ABI 1.23: under 'overlay_order submission' a rectangle submitted after a text
+# ABI 1.24: under 'overlay_order submission' a rectangle submitted after a text
 # run covers it: a colour swatch over the first letters of a legend line and a
 # highlight bar over a caption. The panel behind the legend, submitted first,
 # stays under its text. The same scene without the order line draws the swatch

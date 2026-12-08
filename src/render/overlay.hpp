@@ -74,7 +74,7 @@ public:
     void addWideLines(const StrataWideLineVertex* vertices, size_t count, uint32_t flags);
     // ABI 1.14: text anchored at world positions, projected when drawn.
     void addWorldText(const StrataText* texts, const float* anchors, size_t count);
-    // ABI 1.23: STRATA_OVERLAY_ORDER_*. Throws INVALID_ARGUMENT for any other
+    // ABI 1.24: STRATA_OVERLAY_ORDER_*. Throws INVALID_ARGUMENT for any other
     // value. Applies to what is drawn from now on, including this frame's
     // submissions.
     void setOrder(int32_t order);
@@ -121,7 +121,7 @@ private:
     std::vector<StrataPoint> solidPoints_, softPoints_, solidPointsOnTop_, softPointsOnTop_;
     std::vector<GlyphInstance> glyphs_;
     std::vector<StrataRect> rects_;
-    // ABI 1.23. Under STRATA_OVERLAY_ORDER_SUBMISSION the rectangles and
+    // ABI 1.24. Under STRATA_OVERLAY_ORDER_SUBMISSION the rectangles and
     // screen text are drawn in the order they were submitted: runs of one
     // kind, as [begin, end) ranges into rects_ or glyphs_.
     struct Run {

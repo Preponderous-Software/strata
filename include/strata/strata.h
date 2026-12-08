@@ -672,7 +672,7 @@ typedef struct StrataWideLineVertex {
  * drawable, alpha blended: a backing panel for text, a bar, a HUD block. A
  * frame's rectangles are drawn in submission order, after every world overlay
  * and before any text, so text sits on the panels (unless
- * strata_set_overlay_order asks for submission order, ABI 1.23). 32 bytes. */
+ * strata_set_overlay_order asks for submission order, ABI 1.24). 32 bytes. */
 typedef struct StrataRect {
     float x, y;          /* top-left corner, pixels */
     float width, height; /* >= 0, pixels */
@@ -964,7 +964,7 @@ STRATA_API StrataStatus strata_set_spot_lights(StrataEngine* engine, const Strat
  * STRATA_MAX_CLUSTERED_LIGHTS each. The same lights draw the same picture
  * either way, to within rounding (the sum runs in another order). */
 STRATA_API StrataStatus strata_set_light_culling(StrataEngine* engine, int32_t mode);
-/* ABI 1.23. strata_set_overlay_order values: how a frame's screen rectangles
+/* ABI 1.24. strata_set_overlay_order values: how a frame's screen rectangles
  * and screen text are layered. */
 enum {
     /* The default, and all a library before 1.22 does: every rectangle, in

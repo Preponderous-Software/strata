@@ -96,8 +96,8 @@ LIGHT_CULLING_NONE = 0  # ABI 1.21
 LIGHT_CULLING_CLUSTERED = 1  # ABI 1.21
 MAX_CLUSTERED_LIGHTS = 4096  # ABI 1.21
 MAX_LIGHTS_PER_CLUSTER = 256  # ABI 1.21
-OVERLAY_ORDER_RECTS_FIRST = 0  # ABI 1.23
-OVERLAY_ORDER_SUBMISSION = 1  # ABI 1.23
+OVERLAY_ORDER_RECTS_FIRST = 0  # ABI 1.24
+OVERLAY_ORDER_SUBMISSION = 1  # ABI 1.24
 
 POINT_SOFT = 0x1  # ABI 1.5
 POINT_ON_TOP = 0x2  # ABI 1.11
@@ -516,7 +516,7 @@ FUNCTIONS = {
     "strata_set_color_output": (20, _status, [_engine, c_uint32, c_float]),
     "strata_set_light_culling": (21, _status, [_engine, c_int32]),
     "strata_get_light_stats": (21, _status, [_engine, _p(LightStats)]),
-    "strata_set_overlay_order": (23, _status, [_engine, c_int32]),
+    "strata_set_overlay_order": (24, _status, [_engine, c_int32]),
     "strata_set_terrain": (3, _status, [_engine, _p(TerrainTile)]),
     "strata_add_mesh": (4, _status, [_engine, _p(Mesh), _p(c_uint32)]),
     "strata_remove_mesh": (4, _status, [_engine, c_uint32]),

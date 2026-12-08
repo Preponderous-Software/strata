@@ -49,7 +49,7 @@ public:
     // ABI 1.21: STRATA_LIGHT_CULLING_*. Back to NONE with more lights set
     // than it allows throws INVALID_STATE.
     void setLightCulling(int32_t mode);
-    void setOverlayOrder(int32_t order);  // ABI 1.23
+    void setOverlayOrder(int32_t order);  // ABI 1.24
     const StrataLightStats& lightStats() const { return lightStats_; }  // ABI 1.21
     void setTerrain(const StrataTerrainTile* tile);
     uint32_t addMesh(const StrataMesh& mesh);
