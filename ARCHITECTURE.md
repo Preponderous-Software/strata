@@ -23,12 +23,15 @@ is built now. Where the RFC plans more, that is called out as **later**.
 | `src/engine.cpp` | `strata::Engine`: creates the surface, loads GL with glad, owns the device and the renderer | only to load it |
 | `src/platform/` | `Surface` and its three implementations: `SdlSurface`, `EglSurface`, `HostSurface` | context creation only |
 | `src/rhi/` | `GpuDevice`, the interface the passes draw through; its GL 4.5 DSA backend and its GLES 3.0 / WebGL 2 backend, with the GLSL 4.50 to GLSL ES 3.00 rewrite (see [docs/WEB.md](docs/WEB.md)) | **yes, only here** |
-| `src/render/` | Primitive meshes, sun and sky model, cascade maths, point lights, terrain and static meshes, overlays, pass list, `Renderer` | no: draws through `GpuDevice` |
+| `src/render/` | Primitive meshes, sun and sky model, cascade maths, point and spot lights and their clusters, terrain and static meshes, ray picking, depth readback, overlays, pass list, `Renderer` | no: draws through `GpuDevice` |
 | `src/image/` | PNG reading and writing (stb), golden-image comparison | no |
 | `src/core/` | Errors, the log sink, the JSON lines the drive channel speaks, and `drive/`: the event queue, frame clock and drive channel as a core (`Drive`) with two ports, `HarnessLink` (Unix socket) and `MonotonicClock` (steady clock), and a composition root that connects from `STRATA_DRIVE` (see [src/core/drive/README.md](src/core/drive/README.md) and [docs/DRIVE.md](docs/DRIVE.md)) | no |
 | `tools/` | `strata-golden` (a core that checks and blesses scenes, with ports for scenes, rendering, goldens, artifacts and the report; see [tools/strata-golden/README.md](tools/strata-golden/README.md)), `strata-imgcmp`, the scene-file parser | no |
 | `bindings/` | `csharp/Strata.Interop` (P/Invoke) and `python/strata` (ctypes): declarations of the C ABI, each checked against the library's layout tables | no |
 | `web/kit/` | The shell around a scene embedded in a web page: a header-only C++ host, page and loading scripts, a build script and smoke tests (see [docs/WEB.md](docs/WEB.md#the-web-kit)). It draws through the C ABI | context creation only |
+| `modules/blobsave/` | The small games' binary save container (magic, version, length, payload, SHA-256) with an atomic save slot. C++ only (`strata::blobsave`), no dependencies | no |
+| `modules/gltf/` | A glTF 2.0 loader that feeds an engine through the C ABI, plus `strata-gltf-view` (see [docs/GLTF.md](docs/GLTF.md)) | no |
+| `modules/usd/`, `modules/save/` | The optional OpenUSD scene and save modules, built only with `STRATA_WITH_USD` | no |
 | `modules/sim/` | Deterministic simulation building blocks: seeded RNG, entity-component registry, 2D fields with diffusion, fixed-step clock, state hash, colormaps, value noise and fbm. C++ only (`strata::sim`), not in the C ABI | no |
 
 `render/` never calls GL directly. Everything goes through `GpuDevice`, which
@@ -56,7 +59,9 @@ Emscripten builds always use GLES 3.0.
   1.14: world-to-screen projection and world-anchored text; 1.15: per-vertex
   RGBA mesh colours; 1.16: ambient and sun levels; 1.17: window fullscreen;
   1.18: a host context whose GL state is not kept, `STRATA_FLAG_NO_HOST_STATE`;
-  1.19: hidden meshes and engine-made flat normals).
+  1.19: hidden meshes and engine-made flat normals; 1.20: mesh materials,
+  spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
+  clustered light culling).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
@@ -123,8 +128,9 @@ readback: color -> pixels
 after a frame, like `readback`, and is described under
 [Depth readback](#depth-readback-abi-19).
 
-**Later** passes slot into this list: depth pre-pass, post (tonemap) and
-UI.
+**Later** passes slot into this list: depth pre-pass and UI. The tonemap is
+not a pass: it runs at the end of each lit colour pass's shader (see
+[Colour space](#colour-space)).
 
 **Instances.** `submit_primitives` partitions items by kind as they arrive. At
 `end_frame` the four ranges go into one instance buffer, back to back. The
@@ -568,10 +574,13 @@ as depth maps for a synthetic dataset.
 
 ## Optional modules
 
-Engine modules that pull in heavy dependencies live under `modules/<name>/`,
-are **off by default**, and link `strata_static`. `STRATA_WITH_USD` builds
-`modules/usd` and `modules/save` when they exist. Jobs that leave it off never
-fetch or build OpenUSD.
+Engine modules live under `modules/<name>/` and link `strata_static`. The
+light ones (`modules/sim`, `modules/blobsave` and, on desktop, `modules/gltf`)
+are built by default and have `STRATA_WITH_SIM`, `STRATA_WITH_BLOBSAVE` and
+`STRATA_WITH_GLTF` options to turn them off. The one that pulls in a heavy
+dependency is **off by default**: `STRATA_WITH_USD` builds `modules/usd` and
+`modules/save` when they exist, and jobs that leave it off never fetch or
+build OpenUSD.
 
 ## Threading and errors
 

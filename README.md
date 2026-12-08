@@ -180,8 +180,7 @@ orthographic camera, colour output and clustered light culling): each addition i
   <br><em>The ABI 1.20 goldens: cutout shadows, emission, normal maps, spot cones, orthographic shadows and sRGB + ACES output. See <a href="docs/MATERIALS.md">docs/MATERIALS.md</a> for each, and a before/after of the tonemap.</em>
 </p>
 
-Next come streaming and larger terrain (T2–T4), and meshes and materials
-(M1–M4). The optional OpenUSD modules (`modules/usd`, `modules/save`) are
+Next come streaming and larger terrain (T2–T4). The optional OpenUSD modules (`modules/usd`, `modules/save`) are
 built only with `-DSTRATA_WITH_USD=ON`, which is off by default. See
 [modules/usd/README.md](modules/usd/README.md).
 
@@ -363,6 +362,10 @@ archive for C and C++ hosts.
   drive channel (ABI 1.12), for tests, replays and playtesting harnesses.
 - [docs/LIGHTING.md](docs/LIGHTING.md): many lights with clustered light
   culling (ABI 1.21): the design, its limits and measured frame times.
+- [docs/MATERIALS.md](docs/MATERIALS.md): mesh materials, spot lights, the
+  orthographic camera and the tonemapped sRGB output (ABI 1.20), with the
+  goldens for each.
+- [docs/GLTF.md](docs/GLTF.md): the glTF 2.0 loader module and `strata-gltf-view`.
 - [docs/LARGE_SCENES.md](docs/LARGE_SCENES.md): near and far planes, camera
   height, height exaggeration, `shadow_distance` and marker size for
   map-sized worlds.
