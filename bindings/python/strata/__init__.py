@@ -381,6 +381,12 @@ class Engine:
         fragment evaluating only the lights listed for its cluster)."""
         self._call("strata_set_light_culling", mode)
 
+    def set_overlay_order(self, order: int) -> None:
+        """ABI 1.23. OVERLAY_ORDER_RECTS_FIRST (the default: every rectangle,
+        then the text) or OVERLAY_ORDER_SUBMISSION (rectangles and screen text
+        drawn in the order they were submitted)."""
+        self._call("strata_set_overlay_order", order)
+
     def light_stats(self) -> LightStats:
         """ABI 1.21. The light culling's numbers for the most recent end_frame."""
         stats = LightStats()

@@ -1,0 +1,15 @@
+# ABI 1.23: under 'overlay_order submission' a rectangle submitted after a text
+# run covers it: a colour swatch over the first letters of a legend line and a
+# highlight bar over a caption. The panel behind the legend, submitted first,
+# stays under its text. The same scene without the order line draws the swatch
+# and the bar under the text (the default).
+size 320 180
+camera 0 0 10  0 0 0  50 0.3 100
+lighting legacy -0.35 -0.85 -0.4 0.35
+clear 0.1 0.12 0.16 1
+rect 10 10 220 36  0.05 0.05 0.1 0.9
+text 16 16 16  1 1 1 1 : Legend line
+rect_after 16 16 40 16  0.9 0.2 0.2 1
+text 16 100 16  1 1 0.6 1 : Highlighted caption
+rect_after 16 100 150 16  0.2 0.5 0.9 0.6
+overlay_order submission

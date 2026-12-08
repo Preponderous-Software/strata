@@ -639,14 +639,20 @@ void parse(const std::string& path, Scene& scene, int depth) {
                 else bad(where, "expected 'soft', 'on_top' or nothing after the colour");
             }
             scene.points.push_back(p);
-        } else if (word == "rect") {
+        } else if (word == "overlay_order") {
+            std::string mode;
+            if (!(in >> mode)) bad(where, "expected 'rects_first' or 'submission' after 'overlay_order'");
+            if (mode == "rects_first") scene.overlayOrder = STRATA_OVERLAY_ORDER_RECTS_FIRST;
+            else if (mode == "submission") scene.overlayOrder = STRATA_OVERLAY_ORDER_SUBMISSION;
+            else bad(where, "unknown overlay order '" + mode + "'");
+        } else if (word == "rect" || word == "rect_after") {
             StrataRect r{};
             read(in, r.x, where, "x");
             read(in, r.y, where, "y");
             read(in, r.width, where, "width");
             read(in, r.height, where, "height");
             for (float& v : r.color) read(in, v, where, "colour");
-            scene.rects.push_back(r);
+            (word == "rect" ? scene.rects : scene.rectsAfterText).push_back(r);
         } else if (word == "text" || word == "label") {
             Scene::Label label;
             if (word == "label") {

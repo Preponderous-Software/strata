@@ -56,6 +56,13 @@ additions are compatible: `STRATA_ABI_VERSION` stays 1.
   - scene files gain `mesh_instances <max>` and `instance <transform> <tint>`,
     and the new golden `mesh_instanced` draws twenty tinted trees from one
     mesh, casting shadows. Closes #120.
+- Overlays: `strata_set_overlay_order` (ABI 1.23) with
+  `STRATA_OVERLAY_ORDER_SUBMISSION` draws a frame's screen rectangles and
+  screen text in the order they were submitted, so a swatch, highlight bar or
+  progress fill can sit on top of text. The default,
+  `STRATA_OVERLAY_ORDER_RECTS_FIRST`, is the old behaviour, so no existing
+  golden changes. New golden `overlay_order_submission`; C# and Python
+  bindings. (#97)
 
 ## 0.13.3
 

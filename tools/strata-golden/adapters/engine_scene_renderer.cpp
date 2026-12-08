@@ -60,6 +60,9 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
         ok = ok && check(strata_set_sun_intensity(engine, scene.sunIntensity, scene.sunTint),
                          "strata_set_sun_intensity");
     }
+    if (scene.overlayOrder >= 0) {
+        ok = ok && check(strata_set_overlay_order(engine, scene.overlayOrder), "strata_set_overlay_order");
+    }
     if (scene.hasOutput) {
         ok = ok && check(strata_set_color_output(engine, scene.outputFlags, scene.outputExposure),
                          "strata_set_color_output");
@@ -215,6 +218,11 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
             }
             ok = ok && check(strata_submit_text(engine, texts.data(), static_cast<int32_t>(texts.size())),
                              "strata_submit_text");
+        }
+        if (!scene.rectsAfterText.empty()) {
+            ok = ok && check(strata_submit_rects(engine, scene.rectsAfterText.data(),
+                                                 static_cast<int32_t>(scene.rectsAfterText.size())),
+                             "strata_submit_rects");
         }
         ok = ok && check(strata_end_frame(engine), "strata_end_frame");
     }

@@ -113,9 +113,11 @@
  *   1.22 instanced meshes (StrataMeshInstance, strata_add_instanced_mesh,
  *        strata_set_mesh_instances, STRATA_MAX_MESH_INSTANCES)
  *   1.23 shadow_distance 0 fits the shadows to the view
- *        (STRATA_SHADOW_DISTANCE_FIT) */
+ *        (STRATA_SHADOW_DISTANCE_FIT)
+ *   1.24 overlay draw order (strata_set_overlay_order,
+ *        STRATA_OVERLAY_ORDER_*) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 23u
+#define STRATA_ABI_MINOR 24u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -669,7 +671,8 @@ typedef struct StrataWideLineVertex {
 /* ABI 1.11. A filled rectangle on screen, in pixels from the top-left of the
  * drawable, alpha blended: a backing panel for text, a bar, a HUD block. A
  * frame's rectangles are drawn in submission order, after every world overlay
- * and before any text, so text sits on the panels. 32 bytes. */
+ * and before any text, so text sits on the panels (unless
+ * strata_set_overlay_order asks for submission order, ABI 1.23). 32 bytes. */
 typedef struct StrataRect {
     float x, y;          /* top-left corner, pixels */
     float width, height; /* >= 0, pixels */
@@ -961,6 +964,29 @@ STRATA_API StrataStatus strata_set_spot_lights(StrataEngine* engine, const Strat
  * STRATA_MAX_CLUSTERED_LIGHTS each. The same lights draw the same picture
  * either way, to within rounding (the sum runs in another order). */
 STRATA_API StrataStatus strata_set_light_culling(StrataEngine* engine, int32_t mode);
+/* ABI 1.23. strata_set_overlay_order values: how a frame's screen rectangles
+ * and screen text are layered. */
+enum {
+    /* The default, and all a library before 1.22 does: every rectangle, in
+     * submission order, then every run of text, so text always sits on top. */
+    STRATA_OVERLAY_ORDER_RECTS_FIRST = 0,
+    /* Rectangles and text (strata_submit_rects, strata_submit_text) are drawn
+     * in the order they were submitted, so a rectangle submitted after a text
+     * run covers it: a swatch over a legend line, a highlight bar over a
+     * label, a progress fill over a caption. World-anchored text
+     * (strata_submit_world_text) is drawn first, under both. */
+    STRATA_OVERLAY_ORDER_SUBMISSION = 1
+};
+
+/* ABI 1.23. Chooses how screen rectangles and screen text are layered
+ * (STRATA_OVERLAY_ORDER_*). It stays until the next call and applies to the
+ * frame being built as well as later ones, so call it before or after the
+ * submissions of a frame, whichever; the layering uses the order of the
+ * submit calls. Lines and points are not affected: they are always drawn
+ * before both. An unknown value is STRATA_ERROR_INVALID_ARGUMENT and changes
+ * nothing. */
+STRATA_API StrataStatus strata_set_overlay_order(StrataEngine* engine, int32_t order);
+
 /* ABI 1.21. Fills *out with the light culling's numbers for the most recent
  * strata_end_frame (see StrataLightStats). */
 STRATA_API StrataStatus strata_get_light_stats(const StrataEngine* engine, StrataLightStats* out);

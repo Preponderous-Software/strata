@@ -417,6 +417,11 @@ StrataStatus strata_set_mesh_instances(StrataEngine* engine, uint32_t id, const 
     return guard([&] { engine->engine->setMeshInstances(id, instances, count); });
 }
 
+StrataStatus strata_set_overlay_order(StrataEngine* engine, int32_t order) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setOverlayOrder(order); });
+}
+
 StrataStatus strata_create_texture_rgba8(StrataEngine* engine, int32_t width, int32_t height, const uint8_t* rgba,
                                          uint32_t flags, uint32_t* out_id) {
     if (!engine || !rgba || !out_id) return invalid("engine, rgba and out_id must not be NULL");

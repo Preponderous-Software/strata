@@ -372,6 +372,7 @@ void Overlay::clear() {
     softPointsOnTop_.clear();
     glyphs_.clear();
     rects_.clear();
+    runs_.clear();
     worldTexts_.clear();
 }
 
@@ -409,12 +410,33 @@ void Overlay::addPoints(const StrataPoint* points, size_t count) {
 
 void Overlay::addRects(const StrataRect* rects, size_t count) {
     validateRects(rects, count);
+    if (count == 0) return;
+    const size_t begin = rects_.size();
     rects_.insert(rects_.end(), rects, rects + count);
+    if (!runs_.empty() && runs_.back().rect) {
+        runs_.back().end = rects_.size();
+    } else {
+        runs_.push_back({true, begin, rects_.size()});
+    }
+}
+
+void Overlay::setOrder(int32_t order) {
+    if (order != STRATA_OVERLAY_ORDER_RECTS_FIRST && order != STRATA_OVERLAY_ORDER_SUBMISSION) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "overlay order: unknown value %d", order);
+    }
+    order_ = order;
 }
 
 void Overlay::addText(const StrataText* texts, size_t count) {
     validateTexts(texts, count);
+    const size_t begin = glyphs_.size();
     for (size_t i = 0; i < count; ++i) layoutText(texts[i], glyphs_);
+    if (glyphs_.size() == begin) return;
+    if (!runs_.empty() && !runs_.back().rect) {
+        runs_.back().end = glyphs_.size();
+    } else {
+        runs_.push_back({false, begin, glyphs_.size()});
+    }
 }
 
 void Overlay::addWorldText(const StrataText* texts, const float* anchors, size_t count) {
@@ -544,6 +566,7 @@ int Overlay::drawWorld(rhi::TargetHandle target, int width, int height, rhi::Buf
 int Overlay::drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera) {
     // World labels first, so this frame's screen text (a HUD) sits on them.
     drawGlyphs_.clear();
+    size_t worldGlyphs = 0;
     for (const WorldText& w : worldTexts_) {
         float at[2];
         if (!projectPoint(camera, width, height, w.anchor, at, nullptr)) continue;
@@ -553,6 +576,7 @@ int Overlay::drawText(rhi::TargetHandle target, int width, int height, const Str
         t.utf8 = w.value.c_str();
         layoutText(t, drawGlyphs_);
     }
+    worldGlyphs = drawGlyphs_.size();
     drawGlyphs_.insert(drawGlyphs_.end(), glyphs_.begin(), glyphs_.end());
     if (drawGlyphs_.empty() && rects_.empty()) return 0;
     writeViewport(width, height);
@@ -563,29 +587,47 @@ int Overlay::drawText(rhi::TargetHandle target, int width, int height, const Str
     pass.height = height;
     device_.beginPass(pass);
     int draws = 0;
-    if (!rects_.empty()) {
-        // Panels first, so text submitted in the same frame sits on them.
-        upload(rectBuffer_, rects_);
+    if (!rects_.empty()) upload(rectBuffer_, rects_);
+    if (!drawGlyphs_.empty()) upload(glyphBuffer_, drawGlyphs_);
+    auto drawRects = [&](size_t first, size_t count) {
+        if (count == 0) return;
         device_.bindPipeline(rectPipeline_);
         device_.bindUniformBuffer(3, viewportUniforms_, 0, 16);
         device_.bindVertexBuffer(0, rectBuffer_, 0);
         rhi::DrawArrays draw;
         draw.vertexCount = 6;
-        draw.instanceCount = static_cast<uint32_t>(rects_.size());
+        draw.instanceCount = static_cast<uint32_t>(count);
+        draw.baseInstance = static_cast<uint32_t>(first);
         device_.drawArrays(draw);
         ++draws;
-    }
-    if (!drawGlyphs_.empty()) {
-        upload(glyphBuffer_, drawGlyphs_);
+    };
+    auto drawGlyphRange = [&](size_t first, size_t count) {
+        if (count == 0) return;
         device_.bindPipeline(textPipeline_);
         device_.bindUniformBuffer(3, viewportUniforms_, 0, 16);
         device_.bindTexture(3, font_);
         device_.bindVertexBuffer(0, glyphBuffer_, 0);
         rhi::DrawArrays draw;
         draw.vertexCount = 6;
-        draw.instanceCount = static_cast<uint32_t>(drawGlyphs_.size());
+        draw.instanceCount = static_cast<uint32_t>(count);
+        draw.baseInstance = static_cast<uint32_t>(first);
         device_.drawArrays(draw);
         ++draws;
+    };
+    if (order_ == STRATA_OVERLAY_ORDER_SUBMISSION) {
+        // ABI 1.23: world labels underneath, then each run as submitted.
+        drawGlyphRange(0, worldGlyphs);
+        for (const Run& run : runs_) {
+            if (run.rect) {
+                drawRects(run.begin, run.end - run.begin);
+            } else {
+                drawGlyphRange(worldGlyphs + run.begin, run.end - run.begin);
+            }
+        }
+    } else {
+        // Panels first, so text submitted in the same frame sits on them.
+        drawRects(0, rects_.size());
+        drawGlyphRange(0, drawGlyphs_.size());
     }
     device_.endPass();
     return draws;

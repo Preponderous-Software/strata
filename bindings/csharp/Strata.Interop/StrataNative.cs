@@ -9,8 +9,8 @@ namespace Strata.Interop {
 
     public static class StrataAbi {
         public const uint Version = 1;
-        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view.</summary>
-        public const uint Minor = 23;
+        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order.</summary>
+        public const uint Minor = 24;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
@@ -47,6 +47,7 @@ namespace Strata.Interop {
         public const uint OutputSrgb = 0x1u, OutputTonemapReinhard = 0x2u, OutputTonemapAces = 0x4u;  // ABI 1.20
         public const int LightCullingNone = 0, LightCullingClustered = 1;  // ABI 1.21
         public const int MaxClusteredLights = 4096, MaxLightsPerCluster = 256;  // ABI 1.21
+        public const int OverlayOrderRectsFirst = 0, OverlayOrderSubmission = 1;  // ABI 1.23
 
         public const int MaxPointLights = 32;  // ABI 1.1
         public const uint PointLightCastShadows = 0x1u;  // ABI 1.2
@@ -392,6 +393,8 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_color_output(IntPtr engine, uint flags, float exposure);
         /// <summary>ABI 1.21. LightCullingNone (the default, at most 32 lights a list) or LightCullingClustered (up to MaxClusteredLights a list); back to None with more lights set is STRATA_ERROR_INVALID_STATE.</summary>
         [DllImport(Library)] public static extern int strata_set_light_culling(IntPtr engine, int mode);
+        /// <summary>ABI 1.23. OverlayOrderRectsFirst (the default: every rectangle, then the text) or OverlayOrderSubmission (rectangles and screen text in the order submitted).</summary>
+        [DllImport(Library)] public static extern int strata_set_overlay_order(IntPtr engine, int order);
         /// <summary>ABI 1.21. The light culling's numbers for the most recent end_frame.</summary>
         [DllImport(Library)] public static extern int strata_get_light_stats(IntPtr engine, StrataLightStats* stats);
         /// <summary>ABI 1.3. tile null removes the terrain.</summary>

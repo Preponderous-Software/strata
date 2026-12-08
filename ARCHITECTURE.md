@@ -546,6 +546,11 @@ drawing. They are frame inputs like primitives (submitted between
 - **Rectangles (ABI 1.11).** `strata_submit_rects` adds filled, alpha-blended
   screen rectangles, drawn in the text pass as one instanced draw before the
   glyphs, so a panel backs the text drawn over it.
+- **Overlay order (ABI 1.23).** `strata_set_overlay_order` with
+  `STRATA_OVERLAY_ORDER_SUBMISSION` records each submission as a run (a
+  range of rectangles or of glyphs) and draws the runs in submission order
+  instead, so a rectangle submitted after text covers it. World labels stay
+  underneath both. The default draws exactly the two draws of before.
 - **World labels (ABI 1.14).** `strata_submit_world_text` keeps a copy of
   each text and its world anchor. In the text pass, after the rectangles,
   each anchor is projected with the frame's camera and drawable size

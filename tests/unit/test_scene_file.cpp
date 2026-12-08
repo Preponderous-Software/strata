@@ -586,6 +586,19 @@ TEST(scene_points_and_rects) {
     CHECK_NEAR(s.rects[0].color[2], 1.0, kEps);
 }
 
+TEST(scene_overlay_order_and_rects_after_text) {
+    const Scene s = parsed(
+        "overlay_order submission\n"
+        "rect 1 2 3 4 1 1 1 1\n"
+        "rect_after 5 6 7 8 0 0 0 1\n");
+    CHECK(s.overlayOrder == STRATA_OVERLAY_ORDER_SUBMISSION);
+    CHECK(s.rects.size() == 1);
+    REQUIRE(s.rectsAfterText.size() == 1);
+    CHECK_NEAR(s.rectsAfterText[0].x, 5.0, kEps);
+    CHECK(parsed("overlay_order rects_first\n").overlayOrder == STRATA_OVERLAY_ORDER_RECTS_FIRST);
+    CHECK(parsed("").overlayOrder == -1);
+}
+
 TEST(scene_text_runs_from_the_colon_to_the_end_of_the_line) {
     const Scene s = parsed(
         "text 10 20 16 1 0.5 0 1 : Hello  world : again\n"

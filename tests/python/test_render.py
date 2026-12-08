@@ -515,7 +515,7 @@ class Render(unittest.TestCase):
         pixels N ordinary meshes with those model matrices and colours draw,
         lit by the sun with shadows, in one draw call a pass."""
         if not self.lib.has("strata_add_instanced_mesh"):
-            self.skipTest("library older than ABI 1.22")
+            self.skipTest("library older than ABI 1.23")
         # A unit tetrahedron-ish spike, wound counter-clockwise from outside.
         spike = dict(positions=[-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, 0, 1.5, 0],
                      indices=[0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 0, 2, 1])
@@ -562,7 +562,7 @@ class Render(unittest.TestCase):
         alpha cutout drops the transparent half of its texture, as for an
         ordinary mesh (the opaque and shadow passes use instanced variants)."""
         if not (self.lib.has("strata_add_instanced_mesh") and self.lib.has("strata_set_mesh_material")):
-            self.skipTest("library older than ABI 1.22")
+            self.skipTest("library older than ABI 1.23")
         quad = dict(positions=[-4, -4, 0, 4, -4, 0, 4, 4, 0, -4, 4, 0], indices=[0, 1, 2, 0, 2, 3],
                     uvs=[0, 1, 1, 1, 1, 0, 0, 0])
         rgba = bytes([255, 255, 255, 255, 255, 255, 255, 0] * 2)  # left opaque, right transparent
@@ -590,7 +590,7 @@ class Render(unittest.TestCase):
     def test_instanced_mesh_arguments_hiding_and_picking(self):
         """ABI 1.22: capacity, validation and the mesh-wide calls on an instanced mesh."""
         if not self.lib.has("strata_add_instanced_mesh"):
-            self.skipTest("library older than ABI 1.22")
+            self.skipTest("library older than ABI 1.23")
         quad = dict(positions=[-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], indices=[0, 1, 2, 0, 2, 3])
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
         big = [20, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1]
@@ -637,6 +637,33 @@ class Render(unittest.TestCase):
             engine.set_mesh_instances(mesh, [])
             self.assertEqual(frame(), {0})
             engine.remove_mesh(mesh)
+
+    def test_abi_1_23_overlay_order_layers_rects_and_text_as_submitted(self):
+        if not self.lib.has("strata_set_overlay_order"):
+            self.skipTest("library older than ABI 1.23")
+
+        def draw(engine, order=None):
+            if order is not None:
+                engine.set_overlay_order(order)
+            engine.begin_frame(clear_color=(0, 0, 0, 1))
+            engine.submit_text([strata.Text(0, 0, 32, 0, (1, 1, 1, 1), b"#")])  # a solid-ish white block glyph
+            engine.submit_rects([strata.Rect(0, 0, 64, 64, (1, 0, 0, 1))])  # after the text
+            engine.end_frame()
+            rgba, w, _h = engine.read_pixels()
+            return [tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(0, 32, 4) for x in range(0, 32, 4)]
+
+        with strata.Engine(self.lib, 96, 64) as engine:
+            engine.set_camera(self.lib.look_at((0, 0, 10), (0, 0, 0), fov_y_degrees=60, aspect=96 / 64))
+            engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_LEGACY))
+            default = draw(engine)
+            self.assertTrue(any(px != (255, 0, 0) for px in default), "text sits over the rectangle by default")
+            self.assertEqual(draw(engine, strata.OVERLAY_ORDER_RECTS_FIRST), default)
+            layered = draw(engine, strata.OVERLAY_ORDER_SUBMISSION)
+            self.assertEqual(set(layered), {(255, 0, 0)}, "the later rectangle covers the text")
+            with self.assertRaises(strata.StrataError) as caught:
+                engine.set_overlay_order(7)
+            self.assertEqual(caught.exception.status, strata.ERROR_INVALID_ARGUMENT)
+            self.assertEqual(draw(engine), layered)  # the bad call changed nothing
 
     def test_ambient_and_sun_levels(self):
         """ABI 1.16: the defaults draw the same bytes; a lift and a dim sun change them."""

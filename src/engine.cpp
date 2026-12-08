@@ -190,6 +190,7 @@ void Engine::setMeshMaterial(uint32_t id, const StrataMaterial* material) {
 }
 void Engine::setColorOutput(uint32_t flags, float exposure) { impl_->renderer->setColorOutput(flags, exposure); }
 void Engine::setLightCulling(int32_t mode) { impl_->renderer->setLightCulling(mode); }
+void Engine::setOverlayOrder(int32_t order) { impl_->renderer->setOverlayOrder(order); }
 const StrataLightStats& Engine::lightStats() const { return impl_->renderer->lightStats(); }
 uint32_t Engine::addInstancedMesh(const StrataTexturedMesh& mesh, uint32_t maxInstances) {
     return impl_->renderer->addInstancedMesh(mesh, maxInstances);

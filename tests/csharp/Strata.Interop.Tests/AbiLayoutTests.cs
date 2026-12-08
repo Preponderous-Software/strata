@@ -150,6 +150,7 @@ namespace Strata.Interop.Tests {
                                            "lights_in_view", "clusters", "clusters_lit", "light_references",
                                            "max_lights_per_cluster", "clusters_overflowed", "cpu_ms_culling");
             var stats = new StrataLightStats();
+            Assert.Equal(1, StrataNative.strata_set_overlay_order(IntPtr.Zero, StrataAbi.OverlayOrderSubmission));  // ABI 1.23
             Assert.Equal(1, StrataNative.strata_set_light_culling(IntPtr.Zero, StrataAbi.LightCullingClustered));  // STRATA_ERROR_INVALID_ARGUMENT
             Assert.Equal(1, StrataNative.strata_get_light_stats(IntPtr.Zero, &stats));
         }
