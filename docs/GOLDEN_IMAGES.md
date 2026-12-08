@@ -88,7 +88,8 @@ defaults are the policy.
 
 ## When a golden fails
 
-CI uploads `golden-out/` as a workflow artifact. It holds `<name>.actual.png`
+CI uploads `golden-out/` (desktop) and `golden-out-web/` (the browser run) as
+workflow artifacts. It holds `<name>.actual.png`
 (what was rendered) and `<name>.diff.png`, in which pixels over the threshold
 are red and the rest is the expected image dimmed to grey. Look at both before
 deciding whether the change is intended.
