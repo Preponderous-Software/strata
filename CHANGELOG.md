@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
-
-Headless animation output from the Python binding (no ABI change), instanced
-meshes (ABI 1.22) and a shadow distance that fits the view (ABI 1.23) and an overlay draw order (ABI 1.24); the ABI
-additions are compatible: `STRATA_ABI_VERSION` stays 1.
+## 0.14.0
+Instanced meshes (ABI 1.22), a shadow distance that fits the view (ABI 1.23),
+an overlay draw order (ABI 1.24), world text hidden behind terrain and meshes
+(ABI 1.25) and headless animation output from the Python binding (no ABI
+change). The ABI additions are compatible: `STRATA_ABI_VERSION` stays 1.
 
 - `StrataLighting.shadow_distance` 0 (`STRATA_SHADOW_DISTANCE_FIT`; ABI 1.23;
   C#, Python; compatible) fits the sun shadows to the view each frame. The

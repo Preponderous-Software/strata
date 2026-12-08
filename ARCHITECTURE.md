@@ -61,8 +61,9 @@ Emscripten builds always use GLES 3.0.
   1.18: a host context whose GL state is not kept, `STRATA_FLAG_NO_HOST_STATE`;
   1.19: hidden meshes and engine-made flat normals; 1.20: mesh materials,
   spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
-  clustered light culling; 1.22: instanced meshes; 1.23: `shadow_distance` 0 fits the
-  shadows to the view; 1.24: the overlay draw order).
+  clustered light culling; 1.22: instanced meshes; 1.23: `shadow_distance` 0
+  fits the shadows to the view; 1.24: the overlay draw order; 1.25: world
+  text that terrain and meshes hide, `STRATA_TEXT_DEPTH_TEST`).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
