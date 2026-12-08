@@ -235,6 +235,38 @@ class Render(unittest.TestCase):
             with self.assertRaises(ValueError):
                 engine.add_mesh(colors=rgb[:-3], **quad)  # one vertex short
 
+    def test_abi_1_25_depth_tested_world_text_hides_behind_meshes(self):
+        if self.lib.abi_minor < 23:
+            self.skipTest("library older than ABI 1.23")
+        with strata.Engine(self.lib, 160, 90) as engine:
+            engine.set_camera(self.lib.look_at((0, 0, 10), (0, 0, 0), fov_y_degrees=60, aspect=160 / 90, far_plane=50))
+            engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_LEGACY))
+            wall = engine.add_mesh(
+                positions=[-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0],
+                indices=[0, 1, 2, 0, 2, 3],
+                color=(0, 0, 0, 1),
+            )
+
+            def lit(flags, anchor):
+                engine.begin_frame(clear_color=(0, 0, 0, 1))
+                engine.submit_world_text([strata.Text(-8, -8, 16, flags, (1, 1, 1, 1), b"#")], [anchor])
+                engine.end_frame()
+                rgba = engine.read_pixels()[0]
+                return sum(1 for i in range(0, len(rgba), 4) if rgba[i] > 128)
+
+            behind = (0, 0, -3)  # the wall is between the eye and this point
+            self.assertGreater(lit(0, behind), 0)  # no flag: drawn over the wall, as before
+            self.assertEqual(lit(strata.TEXT_DEPTH_TEST, behind), 0)
+            self.assertGreater(lit(strata.TEXT_DEPTH_TEST, (0, 0, 3)), 0)  # in front of the wall
+            self.assertGreater(lit(strata.TEXT_DEPTH_TEST, (0, 0, 0)), 0)  # on the wall: its own surface does not hide it
+            self.assertGreater(lit(strata.TEXT_DEPTH_TEST, (6, 0, -3)), 0)  # behind, but not behind the wall
+            engine.set_mesh_visible(wall, False)
+            self.assertGreater(lit(strata.TEXT_DEPTH_TEST, behind), 0)  # a hidden mesh hides nothing
+            with self.assertRaises(strata.StrataError):
+                engine.begin_frame()
+                engine.submit_text([strata.Text(0, 0, 8, strata.TEXT_DEPTH_TEST, (1, 1, 1, 1), b"x")])
+            engine.end_frame()
+
     def test_hidden_meshes_draw_nothing_and_are_not_picked(self):
         """ABI 1.19 (#94): a hidden mesh keeps its id and buffers but draws
         nothing, casts no shadow and is not hit; showing it brings it back."""

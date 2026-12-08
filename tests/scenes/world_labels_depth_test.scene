@@ -1,0 +1,19 @@
+# ABI 1.25: STRATA_TEXT_DEPTH_TEST. A wall (a static mesh) stands between the
+# camera and three anchors. "Behind (tested)" and "Behind (plain)" share a
+# place behind the wall: the tested label is skipped, the plain one (no flag)
+# is drawn over the wall as before. "Open (tested)" is anchored in front of the
+# wall and is drawn. "On the wall (tested)" is anchored on the wall's face, so
+# the 0.5% margin keeps it visible.
+size 640 360
+camera 0 3 14  0 2 0  50 0.3 200
+lighting sun 0.42 40  3 2048 60 0.6 1
+clear 0.45 0.65 0.9 1 sky
+item cube 0 -0.5 0  40 1 40  0.5 0.58 0.42
+mesh 0.7 0.45 0.35
+vertices -4 0 4  4 0 4  4 5 4  -4 5 4
+triangles 0 1 2  0 2 3
+point 0 3 0  8 0  1 0.85 0.2 1 on_top
+label 0 3 0  -64 -40 16  1 1 1 1 shadow depth_test : Behind (tested)
+label 0 3 0  -64 10 16  1 1 0.6 1 shadow : Behind (plain)
+label 0 2 9  -104 -130 16  1 1 1 1 shadow depth_test : Open (tested)
+label 0 1 4  -72 0 16  1 1 1 1 shadow depth_test : On the wall (tested)

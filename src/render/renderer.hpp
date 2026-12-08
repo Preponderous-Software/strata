@@ -19,6 +19,7 @@
 #include "render/clusters.hpp"
 #include "render/overlay.hpp"
 #include "render/ray_pick.hpp"
+#include "render/terrain_mesh.hpp"
 #include "render/sun.hpp"
 #include "rhi/gpu_device.hpp"
 #include "strata/strata.h"
@@ -67,6 +68,8 @@ public:
     void destroyTexture(uint32_t id);
     // ABI 1.8.
     void updateTexture(uint32_t id, int32_t x, int32_t y, int32_t width, int32_t height, const uint8_t* rgba);
+    // ABI 1.25: whether the terrain or an opaque mesh hides `anchor` from the camera.
+    bool anchorOccluded(const float anchor[3]) const;
     StrataRayHit raycastMeshes(const float* origin, const float* direction, float maxDistance) const;
 
     void beginFrame(const StrataFrameDesc& desc);
@@ -151,6 +154,7 @@ private:
     rhi::BufferHandle terrainVertices_, terrainIndices_;
     uint32_t terrainIndexCount_ = 0;
     Aabb terrainBounds_;  // world space, for shadow_distance 0 (ABI 1.23)
+    TerrainField terrainField_;  // ABI 1.25; samplesX 0 with no terrain
     rhi::PipelineHandle terrainLegacyPipeline_, terrainSunPipeline_, terrainShadowPipeline_,
         terrainPointShadowPipeline_;
 

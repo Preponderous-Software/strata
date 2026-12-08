@@ -671,6 +671,7 @@ void Renderer::setTerrain(const StrataTerrainTile* tile) {
         terrainVertices_ = {};
         terrainIndices_ = {};
         terrainIndexCount_ = 0;
+        terrainField_ = TerrainField{};
         return;
     }
     const TerrainMesh mesh = buildTerrainMesh(*tile);  // validates first; throws before anything changes
@@ -693,6 +694,7 @@ void Renderer::setTerrain(const StrataTerrainTile* tile) {
     terrainBounds_.min = origin + glm::vec3(0.0f, low, 0.0f);
     terrainBounds_.max = origin + glm::vec3((tile->samples_x - 1) * tile->cell_size, high,
                                             (tile->samples_z - 1) * tile->cell_size);
+    terrainField_ = makeTerrainField(*tile);
 }
 
 uint32_t Renderer::addMesh(const StrataMesh& m) { return addMeshEntry(m, nullptr, 0, 0); }
@@ -1017,6 +1019,38 @@ StrataRayHit Renderer::raycastMeshes(const float* origin, const float* direction
         out.normal[i] = best.normal[i];
     }
     return out;
+}
+
+bool Renderer::anchorOccluded(const float anchor[3]) const {
+    const glm::vec3 a(anchor[0], anchor[1], anchor[2]);
+    const glm::vec3 eye = glm::make_vec3(camera_.eye);
+    // The view axis: the camera looks down -Z in view space (column-major rows).
+    const glm::vec3 forward(-camera_.view[2], -camera_.view[6], -camera_.view[10]);
+    glm::vec3 origin = eye, dir;
+    float length;
+    if (camera_.projection[11] == 0.0f) {
+        // Orthographic: rays run parallel to the view axis, from the eye plane.
+        length = glm::dot(a - eye, forward);
+        origin = a - forward * length;
+        dir = forward;
+    } else {
+        const glm::vec3 toAnchor = a - eye;
+        length = glm::length(toAnchor);
+        if (!(length > 0.0f)) return false;
+        dir = toAnchor / length;
+    }
+    // Stop a little short, so a label anchored on a surface is not hidden by it.
+    const float reach = length - std::max(length * 0.005f, 0.001f);
+    if (!(reach > 0.0f) || !std::isfinite(reach)) return false;
+    const float from[3] = {origin.x, origin.y, origin.z};
+    const glm::vec3 end = origin + dir * reach;
+    const float to[3] = {end.x, end.y, end.z};
+    if (terrainBlocksSegment(terrainField_, from, to)) return true;
+    for (const auto& entry : meshes_) {
+        if (!entry.visible || (entry.flags & STRATA_MESH_TRANSLUCENT)) continue;
+        if (raycastMesh(entry.pick, entry.model, origin, dir, reach).hit) return true;
+    }
+    return false;
 }
 
 void Renderer::writeMeshUniforms() {
@@ -1759,7 +1793,8 @@ void Renderer::endFrame() {
     translucentPass(width, height);
 
     stats_.draw_calls += overlay_->drawWorld(offscreenTarget_, width, height, frameUniforms_, sizeof(FrameUniforms));
-    stats_.draw_calls += overlay_->drawText(offscreenTarget_, width, height, camera_);
+    stats_.draw_calls += overlay_->drawText(offscreenTarget_, width, height, camera_,
+                                         [this](const float* anchor) { return anchorOccluded(anchor); });
 
     if (host) device_.restoreHostState();
     stats_.cpu_ms_frame = msSince(frameStart);

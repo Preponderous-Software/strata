@@ -86,4 +86,49 @@ TerrainMesh buildTerrainMesh(const StrataTerrainTile& t) {
     return mesh;
 }
 
+TerrainField makeTerrainField(const StrataTerrainTile& t) {
+    TerrainField f;
+    std::copy(t.origin, t.origin + 3, f.origin);
+    f.cellSize = t.cell_size;
+    f.samplesX = t.samples_x;
+    f.samplesZ = t.samples_z;
+    f.heights.assign(t.heights, t.heights + static_cast<size_t>(t.samples_x) * static_cast<size_t>(t.samples_z));
+    return f;
+}
+
+namespace {
+// The surface height under (x, z), or false off the tile.
+bool terrainHeightAt(const TerrainField& f, float x, float z, float* out) {
+    const float gx = (x - f.origin[0]) / f.cellSize, gz = (z - f.origin[2]) / f.cellSize;
+    if (!(gx >= 0.0f && gz >= 0.0f && gx <= static_cast<float>(f.samplesX - 1) &&
+          gz <= static_cast<float>(f.samplesZ - 1))) {
+        return false;
+    }
+    const int x0 = std::min(static_cast<int>(gx), f.samplesX - 2), z0 = std::min(static_cast<int>(gz), f.samplesZ - 2);
+    const float fx = gx - static_cast<float>(x0), fz = gz - static_cast<float>(z0);
+    auto h = [&](int ix, int iz) {
+        return f.heights[static_cast<size_t>(iz) * static_cast<size_t>(f.samplesX) + static_cast<size_t>(ix)];
+    };
+    const float top = h(x0, z0) * (1.0f - fx) + h(x0 + 1, z0) * fx;
+    const float bottom = h(x0, z0 + 1) * (1.0f - fx) + h(x0 + 1, z0 + 1) * fx;
+    *out = f.origin[1] + top * (1.0f - fz) + bottom * fz;
+    return true;
+}
+}  // namespace
+
+bool terrainBlocksSegment(const TerrainField& f, const float from[3], const float to[3]) {
+    if (f.samplesX < 2 || f.samplesZ < 2) return false;
+    const glm::vec3 a(from[0], from[1], from[2]), b(to[0], to[1], to[2]);
+    const float length = glm::length(b - a);
+    if (!(length > 0.0f) || !std::isfinite(length)) return false;
+    const float step = std::max(0.5f * f.cellSize, length / 4096.0f);
+    const int steps = std::max(1, static_cast<int>(std::ceil(length / step)));
+    for (int i = 0; i <= steps; ++i) {
+        const glm::vec3 p = a + (b - a) * (static_cast<float>(i) / static_cast<float>(steps));
+        float surface = 0.0f;
+        if (terrainHeightAt(f, p.x, p.z, &surface) && p.y < surface) return true;
+    }
+    return false;
+}
+
 }  // namespace strata::render

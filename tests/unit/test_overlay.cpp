@@ -236,6 +236,15 @@ TEST(project_point_reports_points_behind_the_camera) {
     CHECK(!projectPoint(c, 200, 100, atEye, px, &depth));
 }
 
+TEST(depth_test_is_a_world_text_flag_only) {  // ABI 1.25
+    StrataText t = goodText("ok");
+    t.flags = STRATA_TEXT_SHADOW | STRATA_TEXT_DEPTH_TEST;
+    validateTexts(&t, 1, true);
+    CHECK(rejectsWith([&] { validateTexts(&t, 1); }, "unknown flag"));
+    t.flags = 0x8;
+    CHECK(rejectsWith([&] { validateTexts(&t, 1, true); }, "unknown flag"));
+}
+
 TEST(world_text_anchors_must_be_finite) {
     const float good[6] = {0, 1, 2, 3, 4, 5};
     validateAnchors(good, 2);

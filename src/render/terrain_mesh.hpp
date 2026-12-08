@@ -34,4 +34,20 @@ void validateTerrainTile(const StrataTerrainTile& tile);
 // Validates, then builds the mesh.
 TerrainMesh buildTerrainMesh(const StrataTerrainTile& tile);
 
+// ABI 1.25: what the renderer keeps of a tile to answer "is this point hidden
+// behind the terrain" without a GPU read-back: the grid and its heights.
+struct TerrainField {
+    float origin[3] = {0, 0, 0};
+    float cellSize = 1.0f;
+    int samplesX = 0, samplesZ = 0;
+    std::vector<float> heights;  // samplesX * samplesZ, row by row along +Z, relative to origin[1]
+};
+TerrainField makeTerrainField(const StrataTerrainTile& tile);
+
+// True when the straight segment from `from` to `to` passes below the
+// terrain's surface (bilinear between samples, sampled every half cell, at
+// most 4096 times) anywhere over the tile. Over no tile the terrain is not
+// there. A segment that starts below the surface is blocked at once.
+bool terrainBlocksSegment(const TerrainField& field, const float from[3], const float to[3]);
+
 }  // namespace strata::render
