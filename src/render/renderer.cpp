@@ -648,6 +648,8 @@ void Renderer::assignShadowSlots() {
     }
 }
 
+void Renderer::setOverlayOrder(int32_t order) { overlay_->setOrder(order); }
+
 void Renderer::setColorOutput(uint32_t flags, float exposure) {
     const uint32_t known = STRATA_OUTPUT_SRGB | STRATA_OUTPUT_TONEMAP_REINHARD | STRATA_OUTPUT_TONEMAP_ACES;
     if (flags & ~known) fail(STRATA_ERROR_INVALID_ARGUMENT, "color output: unknown flags 0x%x", flags & ~known);

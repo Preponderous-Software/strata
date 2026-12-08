@@ -74,13 +74,18 @@ public:
     void addWideLines(const StrataWideLineVertex* vertices, size_t count, uint32_t flags);
     // ABI 1.14: text anchored at world positions, projected when drawn.
     void addWorldText(const StrataText* texts, const float* anchors, size_t count);
+    // ABI 1.24: STRATA_OVERLAY_ORDER_*. Throws INVALID_ARGUMENT for any other
+    // value. Applies to what is drawn from now on, including this frame's
+    // submissions.
+    void setOrder(int32_t order);
 
     // Lines and points against the scene's depth, then (ABI 1.11) the ones
     // drawn on top of it, with the renderer's Frame uniform block (camera
     // matrices). Returns the number of draw calls.
     int drawWorld(rhi::TargetHandle target, int width, int height, rhi::BufferHandle frameUniforms,
                   size_t frameBytes);
-    // Filled rectangles (ABI 1.11), then world-anchored text (ABI 1.14,
+    // Filled rectangles (ABI 1.11; or, under STRATA_OVERLAY_ORDER_SUBMISSION,
+    // rectangles and screen text interleaved as submitted), then world-anchored text (ABI 1.14,
     // projected with `camera`), then screen text, on top of everything.
     // Returns the number of draw calls.
     int drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera);
@@ -116,6 +121,15 @@ private:
     std::vector<StrataPoint> solidPoints_, softPoints_, solidPointsOnTop_, softPointsOnTop_;
     std::vector<GlyphInstance> glyphs_;
     std::vector<StrataRect> rects_;
+    // ABI 1.24. Under STRATA_OVERLAY_ORDER_SUBMISSION the rectangles and
+    // screen text are drawn in the order they were submitted: runs of one
+    // kind, as [begin, end) ranges into rects_ or glyphs_.
+    struct Run {
+        bool rect;
+        size_t begin, end;
+    };
+    std::vector<Run> runs_;
+    int32_t order_ = STRATA_OVERLAY_ORDER_RECTS_FIRST;
     // ABI 1.14. A copy of each world label (its utf8 points into `value` when
     // laid out) and its anchor; laid out at draw time into drawGlyphs_.
     struct WorldText {

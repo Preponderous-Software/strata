@@ -92,6 +92,8 @@ public:
     void setColorOutput(uint32_t flags, float exposure);
     // ABI 1.21. STRATA_LIGHT_CULLING_*; see strata_set_light_culling.
     void setLightCulling(int32_t mode);
+    // ABI 1.24. STRATA_OVERLAY_ORDER_*; see strata_set_overlay_order.
+    void setOverlayOrder(int32_t order);
     // ABI 1.21. The light culling's numbers for the most recent end_frame.
     const StrataLightStats& lightStats() const;
     // Replaces the terrain tile (copied into a mesh); nullptr removes it.

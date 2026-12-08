@@ -638,6 +638,33 @@ class Render(unittest.TestCase):
             self.assertEqual(frame(), {0})
             engine.remove_mesh(mesh)
 
+    def test_abi_1_24_overlay_order_layers_rects_and_text_as_submitted(self):
+        if not self.lib.has("strata_set_overlay_order"):
+            self.skipTest("library older than ABI 1.24")
+
+        def draw(engine, order=None):
+            if order is not None:
+                engine.set_overlay_order(order)
+            engine.begin_frame(clear_color=(0, 0, 0, 1))
+            engine.submit_text([strata.Text(0, 0, 32, 0, (1, 1, 1, 1), b"#")])  # a solid-ish white block glyph
+            engine.submit_rects([strata.Rect(0, 0, 64, 64, (1, 0, 0, 1))])  # after the text
+            engine.end_frame()
+            rgba, w, _h = engine.read_pixels()
+            return [tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(0, 32, 4) for x in range(0, 32, 4)]
+
+        with strata.Engine(self.lib, 96, 64) as engine:
+            engine.set_camera(self.lib.look_at((0, 0, 10), (0, 0, 0), fov_y_degrees=60, aspect=96 / 64))
+            engine.set_lighting(self.lib.lighting_defaults(strata.LIGHTING_LEGACY))
+            default = draw(engine)
+            self.assertTrue(any(px != (255, 0, 0) for px in default), "text sits over the rectangle by default")
+            self.assertEqual(draw(engine, strata.OVERLAY_ORDER_RECTS_FIRST), default)
+            layered = draw(engine, strata.OVERLAY_ORDER_SUBMISSION)
+            self.assertEqual(set(layered), {(255, 0, 0)}, "the later rectangle covers the text")
+            with self.assertRaises(strata.StrataError) as caught:
+                engine.set_overlay_order(7)
+            self.assertEqual(caught.exception.status, strata.ERROR_INVALID_ARGUMENT)
+            self.assertEqual(draw(engine), layered)  # the bad call changed nothing
+
     def test_ambient_and_sun_levels(self):
         """ABI 1.16: the defaults draw the same bytes; a lift and a dim sun change them."""
         ground = strata.RenderItem(strata.PRIMITIVE_CUBE, (0, -0.5, 0), (20, 1, 20), (0.6, 0.6, 0.6, 1))
