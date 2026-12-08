@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Headless animation output from the Python binding. No ABI change.
+
+- Python: `strata.write_gif(frames, path, fps, width=None, colors=128)` writes
+  the `(rgba, width, height)` frames `Engine.read_pixels()` returns as an
+  animated GIF with the standard library alone: one median-cut palette taken
+  from frames spread over the whole animation, applied to every frame without
+  dithering (so colours do not flicker), and each later frame stored as the
+  rectangle that changed. `strata.FramePipe(path, fps)` feeds raw frames to
+  an ffmpeg process for `.mp4`, `.webm` and the like, and raises
+  `FileNotFoundError` when ffmpeg is missing. `examples/python/orbit_gif.py`
+  renders an orbit and writes it; `tests/python/test_animation.py` decodes
+  the GIF with an independent decoder and checks it (Closes #101).
+
 ## 0.13.3
 
 A browser canvas is no longer painted black for a frame when it is resized:
