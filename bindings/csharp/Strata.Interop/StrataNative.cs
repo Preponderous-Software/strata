@@ -9,8 +9,8 @@ namespace Strata.Interop {
 
     public static class StrataAbi {
         public const uint Version = 1;
-        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats.</summary>
-        public const uint Minor = 21;
+        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes.</summary>
+        public const uint Minor = 22;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
@@ -32,7 +32,8 @@ namespace Strata.Interop {
             StructWideLineVertex = 17, // ABI 1.13
             StructMaterial = 18,       // ABI 1.20
             StructSpotLight = 19,      // ABI 1.20
-            StructLightStats = 20;     // ABI 1.21
+            StructLightStats = 20,     // ABI 1.21
+            StructMeshInstance = 21;   // ABI 1.22
         public const uint TextureMipmaps = 0x1u, TextureClampU = 0x2u, TextureClampV = 0x4u;  // ABI 1.7
         public const uint TextureNearest = 0x8u;  // ABI 1.10
         public const uint MeshUnlit = 0x1u;  // ABI 1.7
@@ -52,6 +53,7 @@ namespace Strata.Interop {
         public const int MaxShadowedPointLights = 4;     // ABI 1.2
         public const int MaxMeshes = 256;                // ABI 1.4
         public const int MaxMeshVertices = 16777216;     // ABI 1.4
+        public const int MaxMeshInstances = 1048576;     // ABI 1.22
         public const int MaxTextures = 256;              // ABI 1.7
         public const int MaxTextureSize = 8192;          // ABI 1.7, largest width or height
 
@@ -291,6 +293,13 @@ namespace Strata.Interop {
         public float cpu_ms_culling;
     }
 
+    /// <summary>StrataMeshInstance (ABI 1.22): 80 bytes. One copy of an instanced mesh: a column-major model matrix (applied before the mesh's own) and a linear RGB tint multiplying its colours (alpha ignored).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct StrataMeshInstance {
+        public fixed float model[16];
+        public fixed float tint[4];
+    }
+
     public static unsafe class StrataNative {
         public const string Library = "strata";
 
@@ -404,6 +413,10 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_mesh_visible(IntPtr engine, uint id, int visible);
         /// <summary>ABI 1.20. A mesh's material (copied); null restores the default.</summary>
         [DllImport(Library)] public static extern int strata_set_mesh_material(IntPtr engine, uint id, StrataMaterial* material);
+        /// <summary>ABI 1.22. One mesh drawn once per instance, with room for maxInstances (1..MaxMeshInstances); starts with none. MeshTranslucent is refused.</summary>
+        [DllImport(Library)] public static extern int strata_add_instanced_mesh(IntPtr engine, StrataTexturedMesh* mesh, uint maxInstances, uint* id);
+        /// <summary>ABI 1.22. Replaces an instanced mesh's copies with count StrataMeshInstance (copied; null when count is 0).</summary>
+        [DllImport(Library)] public static extern int strata_set_mesh_instances(IntPtr engine, uint id, StrataMeshInstance* instances, uint count);
         /// <summary>ABI 1.8. Replaces a width x height rectangle at (x, y) of a texture; rgba is width * height * 4 bytes, top row first.</summary>
         [DllImport(Library)] public static extern int strata_update_texture_rgba8(IntPtr engine, uint id, int x, int y, int width, int height, byte* rgba);
         /// <summary>ABI 1.8. origin and direction point at three floats each; writes the nearest mesh hit (mesh_id 0 for none).</summary>

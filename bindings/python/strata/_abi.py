@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 21
+ABI_MINOR = 22
 
 # ---------------------------------------------------------------- status
 
@@ -72,6 +72,7 @@ MAX_SHADOWED_POINT_LIGHTS = 4  # ABI 1.2
 
 MAX_MESHES = 256  # ABI 1.4
 MAX_MESH_VERTICES = 16777216  # ABI 1.4
+MAX_MESH_INSTANCES = 1048576  # ABI 1.22
 
 MAX_TEXTURES = 256  # ABI 1.7
 MAX_TEXTURE_SIZE = 8192  # ABI 1.7
@@ -426,6 +427,17 @@ class LightStats(Structure):
     ]
 
 
+class MeshInstance(Structure):
+    """ABI 1.22. 80 bytes: one copy of an instanced mesh."""
+
+    STRUCT_ID = 21
+    ABI_MINOR = 22
+    _fields_ = [
+        ("model", float16),
+        ("tint", float4),
+    ]
+
+
 #: Every boundary struct, in STRATA_STRUCT_* id order.
 STRUCTS = (
     RenderItem,
@@ -449,6 +461,7 @@ STRUCTS = (
     Material,
     SpotLight,
     LightStats,
+    MeshInstance,
 )
 
 # ---------------------------------------------------------------- functions
@@ -519,6 +532,8 @@ FUNCTIONS = {
     "strata_set_mesh_transform": (7, _status, [_engine, c_uint32, _p(c_float)]),
     "strata_set_mesh_visible": (19, _status, [_engine, c_uint32, c_int32]),
     "strata_set_mesh_material": (20, _status, [_engine, c_uint32, _p(Material)]),
+    "strata_add_instanced_mesh": (22, _status, [_engine, _p(TexturedMesh), c_uint32, _p(c_uint32)]),
+    "strata_set_mesh_instances": (22, _status, [_engine, c_uint32, _p(MeshInstance), c_uint32]),
     "strata_raycast_meshes": (8, _status, [_engine, _p(c_float), _p(c_float), c_float, _p(RayHit)]),
     "strata_set_relative_mouse_mode": (8, _status, [_engine, c_int32]),
     "strata_set_fullscreen": (17, _status, [_engine, c_int32]),

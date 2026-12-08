@@ -156,6 +156,8 @@ const int32_t kLightStatsFields[] = {
     STRATA_OFFSET(StrataLightStats, clusters),       STRATA_OFFSET(StrataLightStats, clusters_lit),
     STRATA_OFFSET(StrataLightStats, light_references), STRATA_OFFSET(StrataLightStats, max_lights_per_cluster),
     STRATA_OFFSET(StrataLightStats, clusters_overflowed), STRATA_OFFSET(StrataLightStats, cpu_ms_culling)};
+const int32_t kMeshInstanceFields[] = {STRATA_OFFSET(StrataMeshInstance, model),
+                                       STRATA_OFFSET(StrataMeshInstance, tint)};
 
 #define STRATA_TABLE(type, fields) \
     FieldTable { static_cast<int32_t>(sizeof(type)), fields, static_cast<int32_t>(sizeof(fields) / sizeof(fields[0])) }
@@ -172,7 +174,8 @@ const FieldTable* fieldTable(int32_t structId) {
         STRATA_TABLE(StrataTexturedMesh, kTexturedMeshFields), STRATA_TABLE(StrataRayHit, kRayHitFields),
         STRATA_TABLE(StrataRect, kRectFields),             STRATA_TABLE(StrataWideLineVertex, kWideLineVertexFields),
         STRATA_TABLE(StrataMaterial, kMaterialFields),     STRATA_TABLE(StrataSpotLight, kSpotLightFields),
-        STRATA_TABLE(StrataLightStats, kLightStatsFields)};
+        STRATA_TABLE(StrataLightStats, kLightStatsFields),
+        STRATA_TABLE(StrataMeshInstance, kMeshInstanceFields)};
     if (structId < 0 || structId >= static_cast<int32_t>(sizeof tables / sizeof tables[0])) return nullptr;
     return &tables[structId];
 }
@@ -399,6 +402,19 @@ StrataStatus strata_set_spot_lights(StrataEngine* engine, const StrataSpotLight*
 StrataStatus strata_set_color_output(StrataEngine* engine, uint32_t flags, float exposure) {
     if (!engine) return invalid("engine is NULL");
     return guard([&] { engine->engine->setColorOutput(flags, exposure); });
+}
+
+StrataStatus strata_add_instanced_mesh(StrataEngine* engine, const StrataTexturedMesh* mesh, uint32_t max_instances,
+                                       uint32_t* out_id) {
+    if (!engine || !mesh || !out_id) return invalid("engine, mesh and out_id must not be NULL");
+    return guard([&] { *out_id = engine->engine->addInstancedMesh(*mesh, max_instances); });
+}
+
+StrataStatus strata_set_mesh_instances(StrataEngine* engine, uint32_t id, const StrataMeshInstance* instances,
+                                       uint32_t count) {
+    if (!engine) return invalid("engine must not be NULL");
+    if (!instances && count != 0) return invalid("instances must not be NULL when count is not 0");
+    return guard([&] { engine->engine->setMeshInstances(id, instances, count); });
 }
 
 StrataStatus strata_create_texture_rgba8(StrataEngine* engine, int32_t width, int32_t height, const uint8_t* rgba,

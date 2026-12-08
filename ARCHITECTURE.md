@@ -61,7 +61,7 @@ Emscripten builds always use GLES 3.0.
   1.18: a host context whose GL state is not kept, `STRATA_FLAG_NO_HOST_STATE`;
   1.19: hidden meshes and engine-made flat normals; 1.20: mesh materials,
   spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
-  clustered light culling).
+  clustered light culling; 1.22: instanced meshes).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
@@ -415,6 +415,22 @@ colour.
   cascade and cube-shadow passes and out of `strata_raycast_meshes`; showing
   it again uploads nothing. A host swapping between several large versions of
   one mesh (seasons of a terrain) hides all but one.
+- **Instancing (ABI 1.22).** `strata_add_instanced_mesh` uploads one mesh
+  (as `strata_add_textured_mesh` takes it, translucency refused) and a
+  per-instance vertex buffer with room for `max_instances`
+  `StrataMeshInstance` (a column-major 4 x 4 and an RGBA tint, 80 bytes, the
+  GPU layout, so `strata_set_mesh_instances` is one validated `memcpy`-style
+  upload). Its pipelines read the matrix as four `vec4` attributes (locations
+  7-10, divisor 1) and the tint at 11, in the opaque, cascade and cube-shadow
+  passes: one `drawElementsInstanced` per pass per instanced mesh, which
+  WebGL 2 and GLES 3.0 have natively (no base instance is needed). A copy is
+  placed at the mesh's model matrix times its own; normals go through the
+  cofactor of the instance's 3 x 3 (the inverse transpose up to a positive
+  scale, signed for mirrored copies) and then the mesh's normal matrix, and
+  the fragment shaders normalise. The tint multiplies the vertex colour.
+  Visibility, transform and removal act on the whole mesh; it counts as one
+  of the 256 meshes. `strata_raycast_meshes` skips instanced meshes (there is
+  no instance field in `StrataRayHit`), and there is no per-instance culling.
 - Meshes are the `meshes` frame input. They are drawn right after the terrain
   with their own pipelines, one draw call each: in the opaque pass (back
   faces culled, so triangles wind counter-clockwise seen from outside), and

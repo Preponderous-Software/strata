@@ -29,6 +29,7 @@
 #undef STRATA_OUTPUT_TONEMAP_ACES
 #undef STRATA_MAX_CLUSTERED_LIGHTS
 #undef STRATA_MAX_LIGHTS_PER_CLUSTER
+#undef STRATA_MAX_MESH_INSTANCES
 // ABI 1.13
 #pragma GCC poison StrataWideLineVertex strata_submit_wide_lines STRATA_LINES_ROUND_CAPS
 #pragma GCC poison STRATA_STRUCT_WIDE_LINE_VERTEX
@@ -51,5 +52,8 @@
 #pragma GCC poison strata_set_light_culling strata_get_light_stats StrataLightStats STRATA_STRUCT_LIGHT_STATS
 #pragma GCC poison STRATA_LIGHT_CULLING_NONE STRATA_LIGHT_CULLING_CLUSTERED STRATA_MAX_CLUSTERED_LIGHTS
 #pragma GCC poison STRATA_MAX_LIGHTS_PER_CLUSTER
+// ABI 1.22
+#pragma GCC poison StrataMeshInstance strata_add_instanced_mesh strata_set_mesh_instances
+#pragma GCC poison STRATA_MAX_MESH_INSTANCES STRATA_STRUCT_MESH_INSTANCE
 
 #endif  // STRATA_KIT_ABI_FLOOR_H

@@ -56,6 +56,9 @@ public:
     void setMeshTransform(uint32_t id, const float* model);    // ABI 1.7; nullptr = identity
     void setMeshVisible(uint32_t id, bool visible);            // ABI 1.19
     void setMeshMaterial(uint32_t id, const StrataMaterial* material);  // ABI 1.20; nullptr = default
+    // ABI 1.22: one mesh drawn once per instance, in one draw call a pass.
+    uint32_t addInstancedMesh(const StrataTexturedMesh& mesh, uint32_t maxInstances);
+    void setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count);
     void removeMesh(uint32_t id);
     void clearMeshes();
     // ABI 1.7.
@@ -112,7 +115,10 @@ private:
 
     void writeMeshUniforms();
     void translucentPass(int width, int height);  // ABI 1.11
-    uint32_t addMeshEntry(const StrataMesh& mesh, const float* uvs, uint32_t texture, uint32_t flags);
+    // maxInstances 0: an ordinary mesh; otherwise an instanced one (ABI 1.22)
+    // with an instance buffer of that many StrataMeshInstance.
+    uint32_t addMeshEntry(const StrataMesh& mesh, const float* uvs, uint32_t texture, uint32_t flags,
+                          uint32_t maxInstances = 0);
     void shadowPass(const Cascades& cascades);
     void ensurePointShadowMaps(int cubes);
     void pointShadowPass();
@@ -152,9 +158,10 @@ private:
         uint8_t shading = kShadingLegacy;  // 0 in the shadow passes
         uint8_t doubleSided = 0;           // opaque pass only
         uint8_t cutout = 0;
+        uint8_t instanced = 0;             // ABI 1.22: reads a per-instance buffer (never translucent)
         uint32_t key() const {
             return static_cast<uint32_t>(pass) | (static_cast<uint32_t>(shading) << 8) |
-                   (static_cast<uint32_t>(doubleSided) << 16) | (static_cast<uint32_t>(cutout) << 24);
+                   (static_cast<uint32_t>(doubleSided) << 16) | (static_cast<uint32_t>(cutout) << 24) | (static_cast<uint32_t>(instanced) << 25);
         }
     };
     struct CachedPipeline {
@@ -176,6 +183,11 @@ private:
         float alpha = 1.0f;    // STRATA_MESH_TRANSLUCENT (ABI 1.11): color[3]
         bool visible = true;   // ABI 1.19: a hidden mesh is skipped by every pass and by picking
         StrataMaterial material{};  // ABI 1.20; all zero is the default
+        // ABI 1.22: an instanced mesh (maxInstances > 0) draws instanceCount
+        // copies from its instance buffer and is skipped by picking.
+        uint32_t maxInstances = 0;
+        uint32_t instanceCount = 0;
+        rhi::BufferHandle instances;
         // ABI 1.8: a CPU copy of the model-space positions and indices, and
         // their bounds, for picking.
         PickGeometry pick;

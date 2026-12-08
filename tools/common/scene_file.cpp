@@ -157,6 +157,32 @@ void rotation(const float axis[3], float degrees, float* out) {
     std::memcpy(out, m, sizeof m);
 }
 
+// Reads <tx ty tz> <tilt axis x y z> <tilt_deg> <spin_deg> <scale> into
+// translate * rotate(tilt axis) * rotate(+Y, spin) * scale (mesh_transform and,
+// from ABI 1.20, instance).
+void readTransform(std::istringstream& in, const std::string& where, float out[16]) {
+    float t[3], axis[3], tilt = 0, spin = 0, scale = 1;
+    for (float& v : t) read(in, v, where, "translation");
+    for (float& v : axis) read(in, v, where, "tilt axis");
+    read(in, tilt, where, "tilt degrees");
+    read(in, spin, where, "spin degrees");
+    read(in, scale, where, "scale");
+    const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    if (!(length > 0.0f)) bad(where, "the tilt axis must be non-zero");
+    for (float& v : axis) v /= length;
+    const float up[3] = {0, 1, 0};
+    float tiltM[16], spinM[16], m[16];
+    rotation(axis, tilt, tiltM);
+    rotation(up, spin, spinM);
+    multiply(tiltM, spinM, m);
+    const float scaleTranslate[16] = {scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1};
+    multiply(m, scaleTranslate, m);
+    m[12] = t[0];
+    m[13] = t[1];
+    m[14] = t[2];
+    std::memcpy(out, m, sizeof m);
+}
+
 void parse(const std::string& path, Scene& scene, int depth) {
     if (depth > 8) bad(path, "includes nest too deeply");
     std::ifstream file(path);
@@ -455,28 +481,26 @@ void parse(const std::string& path, Scene& scene, int depth) {
             scene.meshes.back().hidden = true;
         } else if (word == "mesh_transform") {
             if (scene.meshes.empty()) bad(where, "'mesh_transform' before 'mesh'");
-            float t[3], axis[3], tilt = 0, spin = 0, scale = 1;
-            for (float& v : t) read(in, v, where, "translation");
-            for (float& v : axis) read(in, v, where, "tilt axis");
-            read(in, tilt, where, "tilt degrees");
-            read(in, spin, where, "spin degrees");
-            read(in, scale, where, "scale");
-            const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
-            if (!(length > 0.0f)) bad(where, "the tilt axis must be non-zero");
-            for (float& v : axis) v /= length;
-            const float up[3] = {0, 1, 0};
-            float tiltM[16], spinM[16], m[16];
-            rotation(axis, tilt, tiltM);
-            rotation(up, spin, spinM);
-            multiply(tiltM, spinM, m);
-            const float scaleTranslate[16] = {scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1};
-            multiply(m, scaleTranslate, m);
-            m[12] = t[0];
-            m[13] = t[1];
-            m[14] = t[2];
             SceneMesh& mesh = scene.meshes.back();
-            std::memcpy(mesh.transform, m, sizeof m);
+            readTransform(in, where, mesh.transform);
             mesh.hasTransform = true;
+        } else if (word == "mesh_instances") {
+            if (scene.meshes.empty()) bad(where, "'mesh_instances' before 'mesh'");
+            int max = 0;
+            read(in, max, where, "max instances");
+            if (max < 1 || max > STRATA_MAX_MESH_INSTANCES) bad(where, "max instances must be 1..STRATA_MAX_MESH_INSTANCES");
+            scene.meshes.back().maxInstances = static_cast<uint32_t>(max);
+        } else if (word == "instance") {
+            if (scene.meshes.empty() || scene.meshes.back().maxInstances == 0) {
+                bad(where, "'instance' before 'mesh_instances'");
+            }
+            SceneMesh& mesh = scene.meshes.back();
+            StrataMeshInstance instance{};
+            readTransform(in, where, instance.model);
+            for (int c = 0; c < 3; ++c) read(in, instance.tint[c], where, "tint");
+            instance.tint[3] = 1.0f;
+            if (mesh.instances.size() >= mesh.maxInstances) bad(where, "more instances than 'mesh_instances' allows");
+            mesh.instances.push_back(instance);
         } else if (word == "texture_update") {
             Scene::TextureUpdate u;
             float rgb[3];

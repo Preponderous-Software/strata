@@ -115,6 +115,10 @@ public:
     // ABI 1.20. A mesh's material (copied; nullptr restores the default):
     // alpha cutout, emission, normal map, two-sided faces.
     void setMeshMaterial(uint32_t id, const StrataMaterial* material);
+    // ABI 1.22. One mesh drawn once per instance (see strata_add_instanced_mesh
+    // and strata_set_mesh_instances). Validates first; throws INVALID_ARGUMENT.
+    uint32_t addInstancedMesh(const StrataTexturedMesh& mesh, uint32_t maxInstances);
+    void setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count);
     // ABI 1.8. Replaces a width x height rectangle at (x, y) of a texture
     // (RGBA8, rows top to bottom, copied); rebuilds its mip chain if it has
     // one. Throws INVALID_ARGUMENT for an unknown id or a rectangle outside
