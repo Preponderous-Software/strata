@@ -12,7 +12,11 @@
 
 #include <array>
 
+#include <cstddef>
+
 #include <glm/glm.hpp>
+
+#include "render/ray_pick.hpp"  // Aabb
 
 namespace strata::render {
 
@@ -69,6 +73,16 @@ bool orthographicExtents(const float projection[16], float& halfWidth, float& ha
                          float& centreY);
 
 Cascades computeCascades(const CascadeInput& input);
+
+// ABI 1.23. The shadow distance that fits a view to the scene when the host
+// asks for one (StrataLighting.shadow_distance 0): the greatest view-space
+// depth, behind the near plane or not, of any corner of the world-space boxes,
+// rounded up to the next step of 2^(1/4) so the cascades' size changes in
+// jumps, not every frame (a texel that grows continuously shimmers), and kept
+// within [2 * nearPlane, farPlane]. Returns `fallback` when no box reaches
+// in front of the camera (nothing to shadow).
+float fitShadowDistance(const glm::mat4& view, const Aabb* boxes, size_t count, float nearPlane, float farPlane,
+                        float fallback);
 
 // The rotation-only light view used by every cascade (looks along -toLight).
 glm::mat4 lightRotation(const glm::vec3& toLight);

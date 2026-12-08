@@ -138,6 +138,7 @@ static_assert(sizeof(StrataMeshInstance) == 80, "");
 static_assert(offsetof(StrataMeshInstance, model) == 0, "");
 static_assert(offsetof(StrataMeshInstance, tint) == 64, "");
 static_assert(STRATA_STRUCT_MESH_INSTANCE == 21, "");
+static_assert(STRATA_SHADOW_DISTANCE_FIT == 0.0f, "");  // ABI 1.23
 static_assert(STRATA_MAX_MESH_INSTANCES == 1048576, "");
 static_assert(STRATA_ABI_VERSION == 1u, "ABI 1 callers must keep working: additions bump STRATA_ABI_MINOR");
 #if UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFu

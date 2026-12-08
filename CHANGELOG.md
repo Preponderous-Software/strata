@@ -2,8 +2,23 @@
 
 ## Unreleased
 
-Headless animation output from the Python binding (no ABI change) and instanced
-meshes (ABI 1.22, compatible: `STRATA_ABI_VERSION` stays 1).
+Headless animation output from the Python binding (no ABI change), instanced
+meshes (ABI 1.22) and a shadow distance that fits the view (ABI 1.23); the ABI
+additions are compatible: `STRATA_ABI_VERSION` stays 1.
+
+- `StrataLighting.shadow_distance` 0 (`STRATA_SHADOW_DISTANCE_FIT`; ABI 1.23;
+  C#, Python; compatible) fits the sun shadows to the view each frame. The
+  engine takes the deepest view-space corner of the bounding boxes of the
+  terrain tile, the visible lit meshes (instanced ones through every
+  instance) and the frame's primitives, rounds it up to a 2^(1/4) step (so
+  the cascades change size in jumps, not continuously, which would shimmer)
+  and keeps it within twice the near plane and the far plane. A map seen
+  whole from 470 units up keeps the shadows of its far mountains with no
+  per-shot retuning. A library older than 1.23 rejects 0, so hosts check
+  `strata_abi_minor() >= 23` first. The new golden `shadow_fit_map` is a
+  384-unit map with five mountains seen from 470 units; at the default 150
+  the far mountains' shadows are missing. docs/LARGE_SCENES.md describes the
+  limits (Closes #100).
 
 - Python: `strata.write_gif(frames, path, fps, width=None, colors=128)` writes
   the `(rgba, width, height)` frames `Engine.read_pixels()` returns as an

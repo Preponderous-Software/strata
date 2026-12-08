@@ -10,6 +10,7 @@
 //   camera <eye x y z> <target x y z> <fov_y_degrees> <near> <far>
 //   lighting legacy <dir x y z> <ambient>
 //   lighting sun <time_of_day> <latitude> <cascades> <map_size> <shadow_distance> <lambda> <fog 0|1>
+//                                 (ABI 1.23: a shadow_distance of 0 fits the shadows to the view)
 //   clear <r> <g> <b> <a> [sky]
 //   light point <px py pz> <range> <r g b> <intensity> [shadow]
 //   terrain <ox oy oz> <cell_size> <samples_x> <samples_z> <r g b>
