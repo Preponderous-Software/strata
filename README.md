@@ -110,7 +110,7 @@ taken from the project itself.
 
 ## Status
 
-`v0.13.3` stops a resized browser canvas from showing a black frame (the engine's window surface and the web kit's `strata-kit.js`) and moves the games' vendoring script and its check into the web kit. `v0.13.2` made lit shaders compile on Windows browsers (ANGLE Direct3D 11) and added the web kit's `smoke/` harness. `v0.13.1` added the web kit's `strata-idbfs`, the IndexedDB save flush the
+`v0.14.0` adds instanced meshes, one mesh drawn many times in one draw call (ABI 1.22), a shadow distance that fits the view for map-scale scenes (ABI 1.23), an overlay draw order that keeps rects and text in submission order (ABI 1.24), world text that terrain and meshes hide (ABI 1.25), and animated GIF and video output from a headless engine in the Python binding. `v0.13.3` stopped a resized browser canvas from showing a black frame (the engine's window surface and the web kit's `strata-kit.js`) and moves the games' vendoring script and its check into the web kit. `v0.13.2` made lit shaders compile on Windows browsers (ANGLE Direct3D 11) and added the web kit's `smoke/` harness. `v0.13.1` added the web kit's `strata-idbfs`, the IndexedDB save flush the
 small games each copied (no engine or ABI change). `v0.13.0` added `modules/blobsave`, the small games' binary save container
 with an atomic, flushed-to-disk save slot that keeps the previous save, and web kit 1.4 (the
 camera's screen basis, camera-facing glyph planes, a pan that follows the

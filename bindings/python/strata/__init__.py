@@ -67,7 +67,7 @@ from ._abi import (
 from .animation import FramePipe, write_gif
 from ._loader import KNOWN_RELEASES, StrataLoadError, fetch_release, open_library, resolve_library_path
 
-__version__ = "0.13.3"
+__version__ = "0.14.0"
 
 __all__ = _abi.__all__ + [
     "Engine",
