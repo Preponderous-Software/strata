@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 24
+ABI_MINOR = 25
 
 # ---------------------------------------------------------------- status
 
@@ -104,6 +104,7 @@ POINT_ON_TOP = 0x2  # ABI 1.11
 LINES_ON_TOP = 0x1  # ABI 1.11, strata_submit_lines_ex
 LINES_ROUND_CAPS = 0x2  # ABI 1.13, strata_submit_wide_lines only
 TEXT_SHADOW = 0x1  # ABI 1.5
+TEXT_DEPTH_TEST = 0x2  # ABI 1.25, world text only
 
 CLEAR_COLOR = 1 << 0
 CLEAR_DEPTH = 1 << 1

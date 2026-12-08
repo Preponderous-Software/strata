@@ -72,6 +72,15 @@ additions are compatible: `STRATA_ABI_VERSION` stays 1.
   golden changes. New golden `overlay_order_submission`; C# and Python
   bindings. (#97)
 
+- World text: `STRATA_TEXT_DEPTH_TEST` (ABI 1.25, a flag for
+  `strata_submit_world_text`) skips a label whose anchor is hidden behind the
+  terrain tile or an opaque static mesh, so the names of places behind a
+  mountain range no longer show through it. One CPU ray per flagged label per
+  frame from the eye to the anchor (the maths of `strata_raycast_meshes`, plus
+  a heightfield march for the terrain tile), the same on every surface; the
+  anchor is tested, not each glyph. Off by default, so no existing golden
+  changes. New golden `world_labels_depth_test`; C# and Python bindings. (#96)
+
 ## 0.13.3
 
 A browser canvas is no longer painted black for a frame when it is resized:

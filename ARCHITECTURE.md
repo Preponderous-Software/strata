@@ -557,7 +557,16 @@ drawing. They are frame inputs like primitives (submitted between
   (`projectPoint`, the same function behind `strata_project_point`); a label
   whose anchor is behind the camera is dropped, and the rest are laid out at
   the anchor's pixel plus the text's offset and drawn before the frame's
-  screen text, so a HUD stays on top. No depth test, as for screen text.
+  screen text, so a HUD stays on top. No depth test, as for screen text,
+  unless the label has `STRATA_TEXT_DEPTH_TEST` (ABI 1.25): then `Renderer::
+  anchorOccluded` casts one ray from the eye (or, for an orthographic camera,
+  from the eye plane along the view axis) to the anchor, stopping 0.5% short
+  of it, against the terrain tile (`terrainBlocksSegment`: a march over the
+  kept heights, a half cell a step) and every visible, non-translucent mesh
+  (`raycastMesh`), and drops the label if anything is hit. It is a CPU test of
+  the anchor, so it needs no depth read-back (a window or host framebuffer has
+  no depth texture to sample, and WebGL 2 cannot sample the bound one), and a
+  label is drawn whole or not at all. Primitives do not occlude.
 - **text** draws every glyph as an instanced quad with no depth test. The font
   is font8x8 (public domain, `third_party/font8x8`): printable ASCII in an
   8-pixel cell, uploaded once as a 760 × 8 `R8` texture and read with

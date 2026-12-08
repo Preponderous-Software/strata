@@ -126,3 +126,21 @@ TEST(terrain_validation_names_the_bad_field) {
     t.color[0] = -1.0f;
     CHECK(rejects(t, "color"));
 }
+
+TEST(terrain_blocks_a_segment_that_passes_below_the_surface) {  // ABI 1.25
+    // A 5 x 5 tile, cell 2, origin (10, 1, -4): flat at height 1, except a ridge up to 7 along the x = 14 column.
+    std::vector<float> h(25, 0.0f);
+    for (int z = 0; z < 5; ++z) h[static_cast<size_t>(z) * 5 + 2] = 6.0f;
+    const TerrainField f = makeTerrainField(tile(h, 5, 5));
+    const float west[3] = {8.0f, 3.0f, -2.0f}, east[3] = {20.0f, 3.0f, -2.0f};
+    const float eastHigh[3] = {20.0f, 12.0f, -2.0f}, eastOffTile[3] = {20.0f, 3.0f, 40.0f};
+    CHECK(terrainBlocksSegment(f, west, east));       // through the ridge (top 7) at y = 3
+    CHECK(!terrainBlocksSegment(f, west, west));      // a point is not a segment
+    const float aboveWest[3] = {8.0f, 30.0f, -2.0f};
+    CHECK(!terrainBlocksSegment(f, aboveWest, eastHigh));  // well over the ridge
+    CHECK(!terrainBlocksSegment(f, west, eastOffTile));    // runs off the tile before reaching the ridge
+    const float flatA[3] = {10.0f, 3.0f, -4.0f}, flatB[3] = {12.0f, 3.0f, 0.0f};
+    CHECK(!terrainBlocksSegment(f, flatA, flatB));    // over the flat part (height 1)
+    const float under[3] = {11.0f, 0.5f, -2.0f};
+    CHECK(terrainBlocksSegment(f, under, flatB));     // starts below the surface
+}

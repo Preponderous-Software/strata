@@ -16,6 +16,7 @@ constexpr uint32_t kKnownPointFlags = STRATA_POINT_SOFT | STRATA_POINT_ON_TOP;
 constexpr uint32_t kKnownLineFlags = STRATA_LINES_ON_TOP;
 constexpr uint32_t kKnownWideLineFlags = STRATA_LINES_ON_TOP | STRATA_LINES_ROUND_CAPS;
 constexpr uint32_t kKnownTextFlags = STRATA_TEXT_SHADOW;
+constexpr uint32_t kKnownWorldTextFlags = STRATA_TEXT_SHADOW | STRATA_TEXT_DEPTH_TEST;  // ABI 1.25
 constexpr float kMaxTextPixelSize = 512.0f;
 constexpr size_t kMaxTextBytes = 65536;
 
@@ -96,7 +97,8 @@ void validatePoints(const StrataPoint* points, size_t count) {
     }
 }
 
-void validateTexts(const StrataText* texts, size_t count) {
+void validateTexts(const StrataText* texts, size_t count, bool world) {
+    const uint32_t known = world ? kKnownWorldTextFlags : kKnownTextFlags;
     if (count > 0 && !texts) fail(STRATA_ERROR_INVALID_ARGUMENT, "texts are NULL with a non-zero count");
     for (size_t i = 0; i < count; ++i) {
         const StrataText& t = texts[i];
@@ -110,8 +112,8 @@ void validateTexts(const StrataText* texts, size_t count) {
         if (!unitColor(t.color)) {
             fail(STRATA_ERROR_INVALID_ARGUMENT, "text %zu: colour must be finite and non-negative, alpha <= 1", i);
         }
-        if (t.flags & ~kKnownTextFlags) {
-            fail(STRATA_ERROR_INVALID_ARGUMENT, "text %zu: unknown flag bits 0x%x", i, t.flags & ~kKnownTextFlags);
+        if (t.flags & ~known) {
+            fail(STRATA_ERROR_INVALID_ARGUMENT, "text %zu: unknown flag bits 0x%x", i, t.flags & ~known);
         }
         if (!t.utf8) fail(STRATA_ERROR_INVALID_ARGUMENT, "text %zu: utf8 is NULL", i);
         if (std::strlen(t.utf8) > kMaxTextBytes) {
@@ -440,7 +442,7 @@ void Overlay::addText(const StrataText* texts, size_t count) {
 }
 
 void Overlay::addWorldText(const StrataText* texts, const float* anchors, size_t count) {
-    validateTexts(texts, count);
+    validateTexts(texts, count, true);
     validateAnchors(anchors, count);
     for (size_t i = 0; i < count; ++i) {
         WorldText w;
@@ -563,13 +565,15 @@ int Overlay::drawWorld(rhi::TargetHandle target, int width, int height, rhi::Buf
     return draws;
 }
 
-int Overlay::drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera) {
+int Overlay::drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera,
+                      const std::function<bool(const float*)>& occluded) {
     // World labels first, so this frame's screen text (a HUD) sits on them.
     drawGlyphs_.clear();
     size_t worldGlyphs = 0;
     for (const WorldText& w : worldTexts_) {
         float at[2];
         if (!projectPoint(camera, width, height, w.anchor, at, nullptr)) continue;
+        if ((w.text.flags & STRATA_TEXT_DEPTH_TEST) && occluded && occluded(w.anchor)) continue;  // ABI 1.25
         StrataText t = w.text;
         t.x += at[0];
         t.y += at[1];

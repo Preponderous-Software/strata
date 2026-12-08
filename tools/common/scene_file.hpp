@@ -38,7 +38,7 @@
 //                                  'overlay_order submission' it covers the text)
 //   overlay_order rects_first|submission   (ABI 1.24: strata_set_overlay_order)
 //   text <x> <y> <pixel_size> <r g b a> [shadow] : <text to the end of the line>
-//   label <x y z> <dx> <dy> <pixel_size> <r g b a> [shadow] : <text>
+//   label <x y z> <dx> <dy> <pixel_size> <r g b a> [shadow] [depth_test] : <text>
 //                                 (ABI 1.14: text anchored at a world point, offset dx dy pixels)
 //   texture <name> checker <w> <h> <cells_u> <cells_v> <r g b> <r g b> [mipmaps] [clamp_v] [nearest]
 //                                 (ABI 1.7; nearest is STRATA_TEXTURE_NEAREST, ABI 1.10)

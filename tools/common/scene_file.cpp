@@ -665,8 +665,8 @@ void parse(const std::string& path, Scene& scene, int depth) {
             for (float& v : t.text.color) read(in, v, where, "colour");
             std::string option;
             read(in, option, where, "':' before the text");
-            if (option == "shadow") {
-                t.text.flags |= STRATA_TEXT_SHADOW;
+            while (option == "shadow" || (option == "depth_test" && word == "label")) {
+                t.text.flags |= option == "shadow" ? STRATA_TEXT_SHADOW : STRATA_TEXT_DEPTH_TEST;
                 read(in, option, where, "':' before the text");
             }
             if (option != ":") bad(where, "expected ':' before the text");

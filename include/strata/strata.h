@@ -115,9 +115,10 @@
  *   1.23 shadow_distance 0 fits the shadows to the view
  *        (STRATA_SHADOW_DISTANCE_FIT)
  *   1.24 overlay draw order (strata_set_overlay_order,
- *        STRATA_OVERLAY_ORDER_*) */
+ *        STRATA_OVERLAY_ORDER_*)
+ *   1.25 occluded world text (STRATA_TEXT_DEPTH_TEST) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 24u
+#define STRATA_ABI_MINOR 25u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -646,6 +647,15 @@ typedef struct StrataPoint {
 
 /* StrataText.flags. */
 #define STRATA_TEXT_SHADOW 0x1u /* draw a black copy one font pixel down and right first, for legibility */
+/* ABI 1.25, strata_submit_world_text only (strata_submit_text rejects it): skip the label when its
+ * anchor is hidden from the camera by the terrain tile or by a visible, opaque static mesh (a mesh
+ * without STRATA_MESH_TRANSLUCENT, cutout meshes included). The test is one ray from the eye to the
+ * anchor per label, per frame, on the CPU (the same maths as strata_raycast_meshes, so it costs the
+ * same and behaves the same on every surface, a browser included), and it is the anchor that is
+ * tested, not each glyph: a label is drawn whole or not at all. The ray stops 0.5% short of the
+ * anchor, so a label anchored on a surface is not hidden by that surface. Primitives
+ * (strata_submit_primitives) do not occlude. */
+#define STRATA_TEXT_DEPTH_TEST 0x2u
 
 /* strata_submit_lines_ex flags (ABI 1.11). */
 #define STRATA_LINES_ON_TOP 0x1u /* not depth-tested: the lines show through the scene (an arc behind a hill) */
@@ -978,7 +988,7 @@ enum {
     STRATA_OVERLAY_ORDER_SUBMISSION = 1
 };
 
-/* ABI 1.23. Chooses how screen rectangles and screen text are layered
+/* ABI 1.24. Chooses how screen rectangles and screen text are layered
  * (STRATA_OVERLAY_ORDER_*). It stays until the next call and applies to the
  * frame being built as well as later ones, so call it before or after the
  * submissions of a frame, whichever; the layering uses the order of the

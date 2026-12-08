@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,7 +28,8 @@ static_assert(sizeof(GlyphInstance) == 32, "GlyphInstance is the text pipeline's
 void validateLineVertices(const StrataLineVertex* vertices, size_t count);
 void validateWideLineVertices(const StrataWideLineVertex* vertices, size_t count);  // ABI 1.13
 void validatePoints(const StrataPoint* points, size_t count);
-void validateTexts(const StrataText* texts, size_t count);
+// `world` (ABI 1.25) also allows STRATA_TEXT_DEPTH_TEST, a world-text flag.
+void validateTexts(const StrataText* texts, size_t count, bool world = false);
 void validateRects(const StrataRect* rects, size_t count);  // ABI 1.11
 
 // Index of a byte in the font atlas: printable ASCII maps to itself, anything
@@ -88,7 +90,10 @@ public:
     // rectangles and screen text interleaved as submitted), then world-anchored text (ABI 1.14,
     // projected with `camera`), then screen text, on top of everything.
     // Returns the number of draw calls.
-    int drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera);
+    // `occluded` (ABI 1.25) says whether a world anchor is hidden; labels with
+    // STRATA_TEXT_DEPTH_TEST whose anchor it reports hidden are skipped.
+    int drawText(rhi::TargetHandle target, int width, int height, const StrataCamera& camera,
+                 const std::function<bool(const float*)>& occluded = nullptr);
 
     size_t lineVertexCount() const { return lines_.size() + linesOnTop_.size(); }
     size_t wideLineVertexCount() const {
