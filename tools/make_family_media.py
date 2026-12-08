@@ -39,7 +39,7 @@ RELEASE = "0.7.0"
 
 # The projects in docs/SHOWCASE.md, by section and in its order, with their
 # repository size in KB.
-SIZES_READ = "2026-10-29"  # the grid games (ophidian, the tic-tac-toes, apex) and graphik: 2026-11-20
+SIZES_READ = "2026-10-29"  # the grid games (ophidian, the tic-tac-toes, apex) and graphik: 2026-11-20; the twelve added on 2026-12-07 on that date
 RINGS = [
     # (section, ring radius, colour)
     ("Renders and previews", 3.4, (0.60, 0.42, 1.00)),
@@ -60,6 +60,15 @@ PROJECTS = {
         ("Stephenson-Software/Tic-Tak-Toe", 148),
         ("Stephenson-Software/Tic-Tac-Toe-Using-SDL", 204),
         ("dmccoystephenson/Tic-Tac-Toe-Web-App", 240),
+        ("Preponderous-Software/barony", 6014),
+        ("Preponderous-Software/forward-two", 54777),
+        ("Preponderous-Software/pumpkin", 720),
+        ("Preponderous-Software/cauldron", 1615),
+        ("Preponderous-Software/haunted-hayride", 761),
+        ("Preponderous-Software/belfry-bats", 1016),
+        ("Preponderous-Software/ghost-lights", 414),
+        ("Preponderous-Software/second-helping", 1173),
+        ("Preponderous-Software/coastline", 2795),
     ],
     "Simulations and views": [
         ("Preponderous-Software/apex", 3947),
@@ -71,11 +80,14 @@ PROJECTS = {
         ("Preponderous-Software/asn1-viz", 5826),
         ("Stephenson-Software/gardener", 5717),
         ("Preponderous-Software/playtester", 3672),
+        ("Preponderous-Software/ponderosa", 5576),
+        ("dmccoystephenson/old-town-walk", 11089),
     ],
     "Renders and previews": [
         ("Dans-Plugins/dansplugins-dot-com", 16328),
         ("Dans-Plugins/Minecraft-USD-Exporter", 6821),
         ("Dans-Plugins/Seasons", 7113),
+        ("Preponderous-Software/usd-asset-gate", 453),
     ],
 }
 

@@ -1,13 +1,13 @@
 # Made with Strata
 
-<img src="media/family-orbit.gif" width="720" alt="Strata as a glowing core with a light in it, and the twenty-four projects below as spheres on three rings around it, joined to the core by thin lines; the camera goes once round">
+<img src="media/family-orbit.gif" width="720" alt="Strata as a glowing core with a light in it, and the thirty-six projects below as spheres on three rings around it, joined to the core by thin lines; the camera goes once round">
 
 <sub>The family, drawn by Strata v0.7.0 itself through the Python binding
 (`tools/make_family_media.py`). Inner ring, violet: renders and previews.
 Middle ring, teal: simulations and views. Outer ring, orange: games. Each
 sphere's size is its GitHub repository size on a log scale (read on
 2026-10-29; Ophidian, the three tic-tac-toes, Apex and graphik on
-2026-11-20), from
+2026-11-20, and the twelve added since on 2026-12-07), from
 Familiar at 125 KB to Beyond Nations at about 74 MB. The core's
 point light gives each one its lit side. A still is in
 [`media/showcase/family.jpg`](media/showcase/family.jpg).</sub>
@@ -173,6 +173,88 @@ runs; `?view=2d` picks the 2D board.
 <sub>`docs/images/3d-hero.png` in `dmccoystephenson/Tic-Tac-Toe-Web-App`
 (a local build of its page in headless Chromium).</sub>
 
+### Barony
+
+Command armies to capture villages and castles against an AI opponent. The browser client draws the map and the field battles through the [grid relay](#graphik-grid3d-and-the-grid-relay) and Strata's web kit.
+[Repository](https://github.com/Preponderous-Software/barony) ·
+[site](https://barony.preponderous.org)
+
+<img src="media/showcase/barony.jpg" width="480" alt="A Barony field battle in 3D: seventy blue soldiers and sixty red meet in a ploughed field between two farmhouses, with the army strengths and the battle clock along the top">
+
+<sub>A frame of `docs/images/battle-3d.gif` at `Preponderous-Software/barony@6339a76`</sub>
+
+### Forward Two
+
+An open-world 3D river game: paddle from the mountains to the sea, run rapids on the guide's call, race ghosts and share the river live. The sequel to Forward One.
+[Repository](https://github.com/Preponderous-Software/forward-two)
+
+<img src="media/showcase/forward-two.jpg" width="480" alt="A raft with its crew on a green river between forested banks, with a place label above the water">
+
+<sub>`docs/media/river.png` at `Preponderous-Software/forward-two@ec092f7`</sub>
+
+### Pumpkin
+
+Carve a jack-o'lantern in the browser, light it, and line the family's carvings up on one porch.
+[Repository](https://github.com/Preponderous-Software/pumpkin)
+
+<img src="media/showcase/pumpkin.jpg" width="480" alt="Five lit jack-o'lanterns with different faces in a row on a dark porch">
+
+<sub>`docs/media/porch.png` at `Preponderous-Software/pumpkin@dbfbc2a`</sub>
+
+### Cauldron
+
+Brew potions by matching the recipe card; get it wrong and something silly happens. A small Halloween game.
+[Repository](https://github.com/Preponderous-Software/cauldron)
+
+<img src="media/showcase/cauldron.jpg" width="270" alt="The Cauldron game on a phone: a riddle recipe card above a bubbling cauldron, with eight ingredient buttons and Stir below">
+
+<sub>`docs/images/riddle.png` at `Preponderous-Software/cauldron@a45c5f8`</sub>
+
+### Haunted Hayride
+
+Ride a wagon through a night cornfield and catch the friendly spooks with your flashlight. A small Halloween game.
+[Repository](https://github.com/Preponderous-Software/haunted-hayride)
+
+<img src="media/showcase/haunted-hayride.jpg" width="480" alt="A tractor and wagon on a dirt track through a night cornfield, a small ghost beside the track in the beam of a flashlight">
+
+<sub>`docs/media/hayride.png` at `Preponderous-Software/haunted-hayride@50aa1e0`</sub>
+
+### Belfry Bats
+
+Steer a flock of bats home to the bell tower before dawn. A small Halloween game.
+[Repository](https://github.com/Preponderous-Software/belfry-bats)
+
+<img src="media/showcase/belfry-bats.jpg" width="480" alt="A flock of bats over a moonlit village flying toward a lit bell tower">
+
+<sub>`docs/images/belfry-bats.png` at `Preponderous-Software/belfry-bats@b3cef53`</sub>
+
+### Ghost Lights
+
+Lead lost little ghosts home through a foggy marsh by lantern light. A small Halloween game.
+[Repository](https://github.com/Preponderous-Software/ghost-lights)
+
+<img src="media/showcase/ghost-lights.jpg" width="480" alt="A figure with a lantern in a foggy marsh at night, with three pale ghosts around the lantern's circle of light">
+
+<sub>`docs/images/ghost-lights.png` at `Preponderous-Software/ghost-lights@8b1292f`</sub>
+
+### Second Helping
+
+A walkable 3D harvest fair that teaches ranked choice voting.
+[Repository](https://github.com/Preponderous-Software/second-helping)
+
+<img src="media/showcase/second-helping.jpg" width="480" alt="Stacked pie towers labelled Pumpkin and Pecan under a striped tent, with a scoreboard of four pies and their vote counts">
+
+<sub>`docs/preview/towers.png` at `Preponderous-Software/second-helping@e5d94c4`</sub>
+
+### Coastline
+
+A walkable island game that teaches fractals: the coastline paradox, the Koch snowflake and fractal dimension.
+[Repository](https://github.com/Preponderous-Software/coastline)
+
+<img src="media/showcase/coastline.jpg" width="480" alt="A character on a headland with a yellow chain laid along the coast above the sea, and a prompt to fetch the one-metre chain">
+
+<sub>`docs/preview/chain.png` at `Preponderous-Software/coastline@d83082c`</sub>
+
 ## Simulations and views
 
 ### Apex
@@ -281,6 +363,24 @@ binding.
 
 <sub>A frame of `docs/media/ghosts-kindling.gif` at `Preponderous-Software/playtester@065a16e`</sub>
 
+### ponderosa
+
+A walkable, flyable 3D map of Fort Collins, Colorado, streamed in 500 m tiles over a coarse overview. It includes the pipeline that builds tiles for a whole city from OpenStreetMap and USGS elevation data.
+[Repository](https://github.com/Preponderous-Software/ponderosa)
+
+<img src="media/showcase/ponderosa.jpg" width="480" alt="The Fort Collins downtown from the air: grey and brick buildings along a street grid, with a green park and a wooded skyline">
+
+<sub>`docs/images/downtown.png` at `Preponderous-Software/ponderosa@460ea25`</sub>
+
+### old-town-walk
+
+Walk or fly through 2 km by 2 km of Old Town Fort Collins, Colorado, in 3D, as a standalone demo for Windows, Linux and the browser, with then-and-now comparisons against historic photographs.
+[Repository](https://github.com/dmccoystephenson/old-town-walk)
+
+<img src="media/showcase/old-town-walk.jpg" width="480" alt="Old Town Fort Collins from the air with street-name labels over the buildings">
+
+<sub>`docs/images/old-town.png` at `dmccoystephenson/old-town-walk@ffe1fdf`</sub>
+
 ## Renders and previews
 
 ### dansplugins.com
@@ -313,6 +413,15 @@ the default config over a plains farm, is rendered headless with Strata.
 <img src="media/showcase/seasons.jpg" width="480" alt="A small plains farm in autumn: a farmhouse, a wheat field, a pond and oak trees, with the season timeline below">
 
 <sub>A frame of `docs/images/seasons-year.gif` at `Dans-Plugins/Seasons@85231d4`</sub>
+
+### usd-asset-gate
+
+A CI quality gate for OpenUSD assets. Its optional preview renders before and after images of a changed asset headless with Strata and a diff between them.
+[Repository](https://github.com/Preponderous-Software/usd-asset-gate)
+
+<img src="media/showcase/usd-asset-gate.jpg" width="480" alt="Three panels: two grey cubes before the change, the same cubes with one turned orange after it, and a diff with the changed pixels in red">
+
+<sub>`docs/images/preview-yard.png` at `Preponderous-Software/usd-asset-gate@b9a489d`</sub>
 
 ## Adding a project
 

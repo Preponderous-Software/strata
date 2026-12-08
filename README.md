@@ -68,7 +68,7 @@ The design is Preponderous Software's RFC 0020, *Shared C++ 3D Engine*.
 
 ## Made with Strata
 
-<a href="docs/SHOWCASE.md"><img src="docs/media/showcase/family.jpg" width="480" alt="Strata as a glowing core with twenty-four projects on three rings around it: renders and previews inside, simulations and views in the middle, games outside"></a>
+<a href="docs/SHOWCASE.md"><img src="docs/media/showcase/family.jpg" width="480" alt="Strata as a glowing core with thirty-six projects on three rings around it: renders and previews inside, simulations and views in the middle, games outside"></a>
 
 <sub>The family, drawn by Strata itself (`tools/make_family_media.py`): one
 ring per kind of project, each sphere sized by its repository.</sub>
@@ -92,10 +92,16 @@ ring per kind of project, each sphere sized by its repository.</sub>
     <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/dansplugins-dot-com.jpg" width="200" alt="dansplugins.com"></a><br>dansplugins.com</td>
     <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/fishe.jpg" width="200" alt="FishE"></a><br>FishE</td>
   </tr>
+  <tr>
+    <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/forward-two.jpg" width="200" alt="Forward Two"></a><br>Forward Two</td>
+    <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/barony.jpg" width="200" alt="Barony"></a><br>Barony</td>
+    <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/ponderosa.jpg" width="200" alt="ponderosa"></a><br>ponderosa</td>
+    <td align="center"><a href="docs/SHOWCASE.md"><img src="docs/media/showcase/old-town-walk.jpg" width="200" alt="old-town-walk"></a><br>old-town-walk</td>
+  </tr>
 </table>
 
-Eighteen public projects draw with Strata: games, simulation views, a replay
-player, a playtesting toolkit and headless renders for plugin pages.
+Thirty-six public projects draw with Strata: games, city maps, simulation views, a replay
+player, a playtesting toolkit and headless renders for plugin pages and asset checks.
 [docs/SHOWCASE.md](docs/SHOWCASE.md) lists each one with a link and a picture
 taken from the project itself.
 
