@@ -515,7 +515,7 @@ class Render(unittest.TestCase):
         pixels N ordinary meshes with those model matrices and colours draw,
         lit by the sun with shadows, in one draw call a pass."""
         if not self.lib.has("strata_add_instanced_mesh"):
-            self.skipTest("library older than ABI 1.23")
+            self.skipTest("library older than ABI 1.22")
         # A unit tetrahedron-ish spike, wound counter-clockwise from outside.
         spike = dict(positions=[-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, 0, 1.5, 0],
                      indices=[0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 0, 2, 1])
@@ -562,7 +562,7 @@ class Render(unittest.TestCase):
         alpha cutout drops the transparent half of its texture, as for an
         ordinary mesh (the opaque and shadow passes use instanced variants)."""
         if not (self.lib.has("strata_add_instanced_mesh") and self.lib.has("strata_set_mesh_material")):
-            self.skipTest("library older than ABI 1.23")
+            self.skipTest("library older than ABI 1.22")
         quad = dict(positions=[-4, -4, 0, 4, -4, 0, 4, 4, 0, -4, 4, 0], indices=[0, 1, 2, 0, 2, 3],
                     uvs=[0, 1, 1, 1, 1, 0, 0, 0])
         rgba = bytes([255, 255, 255, 255, 255, 255, 255, 0] * 2)  # left opaque, right transparent
@@ -590,7 +590,7 @@ class Render(unittest.TestCase):
     def test_instanced_mesh_arguments_hiding_and_picking(self):
         """ABI 1.22: capacity, validation and the mesh-wide calls on an instanced mesh."""
         if not self.lib.has("strata_add_instanced_mesh"):
-            self.skipTest("library older than ABI 1.23")
+            self.skipTest("library older than ABI 1.22")
         quad = dict(positions=[-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], indices=[0, 1, 2, 0, 2, 3])
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
         big = [20, 0, 0, 0, 0, 20, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1]
