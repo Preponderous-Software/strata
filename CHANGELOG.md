@@ -53,6 +53,12 @@ Screen-space post effects (ABI 1.27, compatible; `STRATA_ABI_VERSION` stays 1).
   pixels. New goldens `postfx_{bloom,ssao,vignette}_{on,off}`, the
   `postfx` scene line, unit tests.
 
+- Tests: scene-file unit tests for `label ... depth_test` (alone, with
+  `shadow`, in either order), `output reinhard`, `output srgb`, the option
+  order and exposure on its own, and the errors for a missing or
+  non-numeric exposure and for `depth_test` on screen text. No behaviour
+  change.
+
 ## 0.14.0
 Instanced meshes (ABI 1.22), a shadow distance that fits the view (ABI 1.23),
 an overlay draw order (ABI 1.24), world text hidden behind terrain and meshes
