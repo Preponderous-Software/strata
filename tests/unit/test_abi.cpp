@@ -149,7 +149,7 @@ TEST(abi_version_is_reported) {
     CHECK(strata_abi_version() == STRATA_ABI_VERSION);
     CHECK(std::strlen(strata_version_string()) > 0);
     CHECK(strata_abi_minor() == STRATA_ABI_MINOR);
-    CHECK(strata_abi_minor() >= 25u);
+    CHECK(strata_abi_minor() >= 26u);
 }
 
 TEST(abi_1_24_overlay_order_rejects_a_null_engine) {

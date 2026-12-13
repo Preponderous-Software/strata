@@ -24,6 +24,7 @@ namespace strata::render::shaders {
     "    vec4 uCascadeTexel;   // world size of one shadow texel per cascade\n"    \
     "    ivec4 uShadowInfo;    // x cascades (0 = off), y map size\n"              \
     "    vec4 uOutput;         // x exposure, y STRATA_OUTPUT_* flags (ABI 1.20)\n" \
+    "    vec4 uRing;           // x terrain near clip ring radius, 0 = off (ABI 1.26)\n" \
     "};\n"
 
 // ABI 1.20: the colour output of strata_set_color_output, after the Frame

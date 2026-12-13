@@ -52,6 +52,9 @@
 #pragma GCC poison STRATA_OUTPUT_TONEMAP_ACES STRATA_STRUCT_MATERIAL STRATA_STRUCT_SPOT_LIGHT
 // ABI 1.21
 #pragma GCC poison strata_set_light_culling strata_get_light_stats StrataLightStats STRATA_STRUCT_LIGHT_STATS
+// ABI 1.26
+#pragma GCC poison strata_set_host_target strata_set_near_clip_ring STRATA_DEPTH_GL STRATA_DEPTH_ZERO_ONE
+#pragma GCC poison STRATA_DEPTH_REVERSED_Z
 // ABI 1.25
 #pragma GCC poison STRATA_TEXT_DEPTH_TEST
 #pragma GCC poison STRATA_LIGHT_CULLING_NONE STRATA_LIGHT_CULLING_CLUSTERED STRATA_MAX_CLUSTERED_LIGHTS

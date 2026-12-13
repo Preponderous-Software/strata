@@ -51,6 +51,9 @@ public:
     // than it allows throws INVALID_STATE.
     void setLightCulling(int32_t mode);
     void setOverlayOrder(int32_t order);  // ABI 1.24
+    // ABI 1.26. Host-context surfaces only.
+    void setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention);
+    void setNearClipRing(float radius);
     const StrataLightStats& lightStats() const { return lightStats_; }  // ABI 1.21
     void setTerrain(const StrataTerrainTile* tile);
     uint32_t addMesh(const StrataMesh& mesh);
@@ -96,6 +99,8 @@ public:
     static void validateLighting(const StrataLighting& lighting);
 
 private:
+    int32_t depthConvention_ = 0;  // STRATA_DEPTH_*
+    float nearClipRing_ = 0.0f;
     struct KindRange {
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;

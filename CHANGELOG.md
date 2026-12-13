@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+Hosting Strata inside another renderer (ABI 1.26, compatible;
+`STRATA_ABI_VERSION` stays 1).
+
+- `strata_set_host_target(engine, framebuffer, width, height, depth_convention)`
+  (C#, Python) points a `STRATA_SURFACE_HOST_CONTEXT` engine at the host's own
+  framebuffer object and size, and names the host's depth convention
+  (`STRATA_DEPTH_GL`, `STRATA_DEPTH_ZERO_ONE`, `STRATA_DEPTH_REVERSED_Z`).
+  Framebuffer 0 with a size of 0 keeps the old behaviour. With
+  `clear_flags` 0 a frame draws over the host's colour and depth, so terrain
+  appears only where the host's depth is still the far value. Reversed-Z
+  does not support `STRATA_CLEAR_SKY`. Other surfaces return
+  `STRATA_ERROR_UNSUPPORTED`.
+- `strata_set_near_clip_ring(engine, radius)` (C#, Python) stops terrain being
+  drawn within `radius` world units of the eye on the ground plane (0 turns
+  it off), so a host can keep its own near terrain. Shadow passes keep it.
+- Docs: a host-context surface drew into framebuffer 0, never "the bound
+  framebuffer" as ARCHITECTURE.md and the header claimed. Fixed.
+- An externally supplied camera needed no new API: `strata_set_camera`
+  already takes any view and projection.
+- Not done: reading depth back on host surfaces (`strata_read_depth` samples
+  an engine-owned depth texture).
+- Test: `test_host_target` composites over a host FBO in all three depth
+  conventions and checks the ring, headless through EGL.
+
 ## 0.14.0
 Instanced meshes (ABI 1.22), a shadow distance that fits the view (ABI 1.23),
 an overlay draw order (ABI 1.24), world text hidden behind terrain and meshes

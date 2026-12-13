@@ -179,6 +179,16 @@ public:
 
     // Host-context surfaces: the host's GL state is captured before Strata
     // draws and put back afterwards.
+    // ABI 1.26. Host-context surfaces: passes with no target draw into this
+    // framebuffer object (0: the default framebuffer, as before), and the
+    // default-framebuffer passes use this depth convention (STRATA_DEPTH_*).
+    // supportsHostTarget() is false on devices that cannot (GLES 3.0).
+    virtual bool supportsHostTarget() const { return false; }
+    virtual void setHostTarget(uint32_t framebuffer, int depthConvention) {
+        (void)framebuffer;
+        (void)depthConvention;
+    }
+
     virtual void captureHostState() = 0;
     virtual void restoreHostState() = 0;
 };

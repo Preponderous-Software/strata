@@ -116,6 +116,7 @@ struct HostState {
     GLint depthFunc = GL_LESS, cullFaceMode = GL_BACK, frontFace = GL_CCW;
     GLfloat polygonOffsetFactor = 0, polygonOffsetUnits = 0;
     GLint activeTexture = GL_TEXTURE0;
+    GLint clipOrigin = GL_LOWER_LEFT, clipDepthMode = GL_NEGATIVE_ONE_TO_ONE;
     GLint blendSrcRgb = GL_ONE, blendDstRgb = GL_ZERO, blendSrcAlpha = GL_ONE, blendDstAlpha = GL_ZERO;
     GLint blendEquationRgb = GL_FUNC_ADD, blendEquationAlpha = GL_FUNC_ADD;
     GLint texture2D[kHostTextureUnits] = {}, texture2DArray[kHostTextureUnits] = {},
@@ -340,8 +341,14 @@ public:
     }
 
     void beginPass(const PassDesc& desc) override {
-        const GLuint framebuffer = desc.target ? targets_.get(desc.target.value).framebuffer : 0;
+        passDefault_ = !desc.target;
+        const GLuint framebuffer = desc.target ? targets_.get(desc.target.value).framebuffer : defaultFramebuffer_;
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        if (clipTouched_) {
+            // [0,1] clip depth for the host's framebuffer; the engine's own
+            // targets (shadow maps) keep the -1..1 maths of their shaders.
+            glClipControl(GL_LOWER_LEFT, passDefault_ && depthConvention_ != 0 ? GL_ZERO_TO_ONE : GL_NEGATIVE_ONE_TO_ONE);
+        }
         glViewport(desc.x, desc.y, desc.width, desc.height);
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_BLEND);
@@ -353,7 +360,7 @@ public:
         }
         if (desc.clearDepth) {
             glDepthMask(GL_TRUE);
-            glClearDepth(desc.depth);
+            glClearDepth(passDefault_ && depthConvention_ == 2 ? 1.0f - desc.depth : desc.depth);
             mask |= GL_DEPTH_BUFFER_BIT;
         }
         if (mask) glClear(mask);
@@ -370,7 +377,9 @@ public:
             glDisable(GL_DEPTH_TEST);
         } else {
             glEnable(GL_DEPTH_TEST);
-            glDepthFunc(d.depthTest == DepthTest::Less ? GL_LESS : GL_LEQUAL);
+            const bool reversed = passDefault_ && depthConvention_ == 2;  // ABI 1.26
+            const bool strict = d.depthTest == DepthTest::Less;
+            glDepthFunc(reversed ? (strict ? GL_GREATER : GL_GEQUAL) : (strict ? GL_LESS : GL_LEQUAL));
         }
         glDepthMask(d.depthWrite ? GL_TRUE : GL_FALSE);
         const GLboolean c = d.colorWrite ? GL_TRUE : GL_FALSE;
@@ -456,7 +465,7 @@ public:
     }
 
     void readPixels(TargetHandle target, int x, int y, int width, int height, void* rgba) override {
-        const GLuint framebuffer = target ? targets_.get(target.value).framebuffer : 0;
+        const GLuint framebuffer = target ? targets_.get(target.value).framebuffer : defaultFramebuffer_;
         glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         if (framebuffer == 0) glReadBuffer(GL_BACK);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -464,6 +473,13 @@ public:
     }
 
     void finish() override { glFinish(); }
+
+    bool supportsHostTarget() const override { return true; }
+    void setHostTarget(uint32_t framebuffer, int depthConvention) override {
+        defaultFramebuffer_ = framebuffer;
+        depthConvention_ = depthConvention;
+        if (depthConvention != 0) clipTouched_ = true;
+    }
 
     void captureHostState() override {
         HostState& s = host_;
@@ -492,6 +508,10 @@ public:
         glGetIntegerv(GL_BLEND_EQUATION_RGB, &s.blendEquationRgb);
         glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &s.blendEquationAlpha);
         glGetIntegerv(GL_ACTIVE_TEXTURE, &s.activeTexture);
+        if (clipTouched_) {
+            glGetIntegerv(GL_CLIP_ORIGIN, &s.clipOrigin);
+            glGetIntegerv(GL_CLIP_DEPTH_MODE, &s.clipDepthMode);
+        }
         for (int unit = 0; unit < kHostTextureUnits; ++unit) {
             glActiveTexture(GL_TEXTURE0 + unit);
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &s.texture2D[unit]);
@@ -511,6 +531,7 @@ public:
         glBindVertexArray(static_cast<GLuint>(s.vertexArray));
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(s.drawFramebuffer));
         glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(s.readFramebuffer));
+        if (clipTouched_) glClipControl(static_cast<GLenum>(s.clipOrigin), static_cast<GLenum>(s.clipDepthMode));
         glViewport(s.viewport[0], s.viewport[1], s.viewport[2], s.viewport[3]);
         setEnabled(GL_DEPTH_TEST, s.depthTest);
         setEnabled(GL_CULL_FACE, s.cullFace);
@@ -541,6 +562,12 @@ public:
     }
 
 private:
+    // ABI 1.26: where default-framebuffer passes draw and in which depth
+    // convention (0 GL -1..1, 1 standard 0..1, 2 reversed 0..1).
+    GLuint defaultFramebuffer_ = 0;
+    int depthConvention_ = 0;
+    bool clipTouched_ = false;  // glClipControl has been used: save and restore it around calls
+    bool passDefault_ = false;
     static void setEnabled(GLenum cap, GLboolean on) {
         if (on) {
             glEnable(cap);

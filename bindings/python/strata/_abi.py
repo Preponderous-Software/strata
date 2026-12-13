@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 25
+ABI_MINOR = 26
 
 # ---------------------------------------------------------------- status
 
@@ -105,6 +105,7 @@ LINES_ON_TOP = 0x1  # ABI 1.11, strata_submit_lines_ex
 LINES_ROUND_CAPS = 0x2  # ABI 1.13, strata_submit_wide_lines only
 TEXT_SHADOW = 0x1  # ABI 1.5
 TEXT_DEPTH_TEST = 0x2  # ABI 1.25, world text only
+DEPTH_GL, DEPTH_ZERO_ONE, DEPTH_REVERSED_Z = 0, 1, 2  # ABI 1.26
 
 CLEAR_COLOR = 1 << 0
 CLEAR_DEPTH = 1 << 1
@@ -518,6 +519,8 @@ FUNCTIONS = {
     "strata_set_light_culling": (21, _status, [_engine, c_int32]),
     "strata_get_light_stats": (21, _status, [_engine, _p(LightStats)]),
     "strata_set_overlay_order": (24, _status, [_engine, c_int32]),
+    "strata_set_host_target": (26, _status, [_engine, c_uint32, c_int32, c_int32, c_int32]),
+    "strata_set_near_clip_ring": (26, _status, [_engine, c_float]),
     "strata_set_terrain": (3, _status, [_engine, _p(TerrainTile)]),
     "strata_add_mesh": (4, _status, [_engine, _p(Mesh), _p(c_uint32)]),
     "strata_remove_mesh": (4, _status, [_engine, c_uint32]),

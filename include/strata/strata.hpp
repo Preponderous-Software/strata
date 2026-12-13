@@ -94,6 +94,9 @@ public:
     void setLightCulling(int32_t mode);
     // ABI 1.24. STRATA_OVERLAY_ORDER_*; see strata_set_overlay_order.
     void setOverlayOrder(int32_t order);
+    // ABI 1.26; see strata_set_host_target and strata_set_near_clip_ring.
+    void setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention);
+    void setNearClipRing(float radius);
     // ABI 1.21. The light culling's numbers for the most recent end_frame.
     const StrataLightStats& lightStats() const;
     // Replaces the terrain tile (copied into a mesh); nullptr removes it.

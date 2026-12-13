@@ -422,6 +422,17 @@ StrataStatus strata_set_overlay_order(StrataEngine* engine, int32_t order) {
     return guard([&] { engine->engine->setOverlayOrder(order); });
 }
 
+StrataStatus strata_set_host_target(StrataEngine* engine, uint32_t framebuffer, int32_t width, int32_t height,
+                                    int32_t depth_convention) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setHostTarget(framebuffer, width, height, depth_convention); });
+}
+
+StrataStatus strata_set_near_clip_ring(StrataEngine* engine, float radius) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setNearClipRing(radius); });
+}
+
 StrataStatus strata_create_texture_rgba8(StrataEngine* engine, int32_t width, int32_t height, const uint8_t* rgba,
                                          uint32_t flags, uint32_t* out_id) {
     if (!engine || !rgba || !out_id) return invalid("engine, rgba and out_id must not be NULL");
