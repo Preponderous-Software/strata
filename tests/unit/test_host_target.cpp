@@ -5,8 +5,14 @@
 // time; with no EGL (or no GL 4.5) the tests report a skip and pass. This is
 // the headless reproduction of the depth-merge spike: host pixels whose
 // depth is nearer than Strata's terrain stay untouched, and terrain shows
-// only where the host depth is still the far value.
+// only where the host depth is still the far value. Windows (no dlfcn) and
+// the web build (no libEGL, and no headless engine under Node) run only the
+// null-argument checks.
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #include <dlfcn.h>
+#include <unistd.h>
+#define STRATA_TEST_EGL 1
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +22,7 @@
 #include "strata/strata.h"
 #include "test.hpp"
 
+#ifdef STRATA_TEST_EGL
 namespace {
 
 using EglGetProc = void* (*)(const char*);
@@ -54,6 +61,8 @@ class HostContext {
 public:
     HostContext() {
         setenv("EGL_PLATFORM", "surfaceless", 0);
+        // As the headless surface does: on WSL2 Mesa's d3d12 driver can crash in eglInitialize.
+        if (access("/dev/dxg", F_OK) == 0) setenv("GALLIUM_DRIVER", "llvmpipe", 0);
         lib_ = dlopen("libEGL.so.1", RTLD_NOW | RTLD_GLOBAL);
         if (!lib_) return;
         auto sym = [&](const char* n) { return dlsym(lib_, n); };
@@ -272,9 +281,12 @@ TEST(host_target_near_clip_ring_removes_terrain_inside_it) {
     CHECK(isColor(none.at(16, 62), 255, 0, 0));
 }
 
+#endif  // STRATA_TEST_EGL
+
 TEST(host_target_arguments_are_validated) {
     CHECK(strata_set_host_target(nullptr, 0, 0, 0, 0) == STRATA_ERROR_INVALID_ARGUMENT);
     CHECK(strata_set_near_clip_ring(nullptr, 1.0f) == STRATA_ERROR_INVALID_ARGUMENT);
+#ifdef STRATA_TEST_EGL
     StrataEngineDesc desc{};
     desc.struct_size = sizeof desc;
     desc.abi_version = STRATA_ABI_VERSION;
@@ -287,4 +299,5 @@ TEST(host_target_arguments_are_validated) {
     CHECK(strata_set_near_clip_ring(engine, -1.0f) == STRATA_ERROR_INVALID_ARGUMENT);
     CHECK(strata_set_near_clip_ring(engine, 5.0f) == STRATA_OK);
     strata_destroy(engine);
+#endif
 }
