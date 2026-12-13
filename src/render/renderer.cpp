@@ -703,6 +703,23 @@ void Renderer::setColorOutput(uint32_t flags, float exposure) {
     outputExposure_ = exposure;
 }
 
+void Renderer::setPostFx(const StrataPostFx* fx) {
+    if (!fx || fx->flags == 0) {
+        postFx_.reset();  // frees its targets and pipelines; the frame is then drawn as before
+        return;
+    }
+    const std::string problem = validatePostFx(*fx);
+    if (!problem.empty()) fail(STRATA_ERROR_INVALID_ARGUMENT, "%s", problem.c_str());
+    // A different set of effects needs different pipelines and targets.
+    if (postFx_ && postFxFlags_ == fx->flags) {
+        postFx_->set(*fx);
+        return;
+    }
+    postFx_.reset();
+    postFx_ = std::make_unique<PostFx>(device_, *fx);
+    postFxFlags_ = fx->flags;
+}
+
 void Renderer::setTerrain(const StrataTerrainTile* tile) {
     if (!tile) {
         device_.destroy(terrainVertices_);
@@ -1650,7 +1667,7 @@ void Renderer::shadowPass(const Cascades& cascades) {
 void Renderer::opaquePass(int width, int height) {
     rhi::PassDesc pass;
     pass.name = "opaque";
-    pass.target = offscreenTarget_;
+    pass.target = sceneTarget_;
     pass.width = width;
     pass.height = height;
     pass.clearColor = (frame_.clear_flags & STRATA_CLEAR_COLOR) != 0;
@@ -1689,7 +1706,7 @@ void Renderer::translucentPass(int width, int height) {
                      [](const auto& a, const auto& b) { return a.first > b.first; });
     rhi::PassDesc pass;
     pass.name = "translucent";
-    pass.target = offscreenTarget_;
+    pass.target = sceneTarget_;
     pass.width = width;
     pass.height = height;
     device_.beginPass(pass);
@@ -1728,7 +1745,7 @@ void Renderer::translucentPass(int width, int height) {
 void Renderer::skyPass(int width, int height) {
     rhi::PassDesc pass;
     pass.name = "sky";
-    pass.target = offscreenTarget_;
+    pass.target = sceneTarget_;
     pass.width = width;
     pass.height = height;
     device_.beginPass(pass);
@@ -1765,9 +1782,13 @@ void Renderer::endFrame() {
     const bool host = surface_.isHostOwned();
     if (host) device_.captureHostState();
 
-    if (surface_.needsOffscreenTarget()) {
+    if (surface_.needsOffscreenTarget() || postFx_) {
         ensureOffscreenTarget(width, height);
     }
+    sceneTarget_ = offscreenTarget_;
+    // ABI 1.27: with post-processing the scene is drawn into a target of its
+    // own (sharing the offscreen depth), and the effects write the surface.
+    if (postFx_) sceneTarget_ = postFx_->sceneTarget(width, height, offscreenDepth_);
     uploadInstances();
     writeMeshUniforms();
 
@@ -1837,9 +1858,14 @@ void Renderer::endFrame() {
 
     translucentPass(width, height);
 
-    stats_.draw_calls += overlay_->drawWorld(offscreenTarget_, width, height, frameUniforms_, sizeof(FrameUniforms));
-    stats_.draw_calls += overlay_->drawText(offscreenTarget_, width, height, camera_,
+    stats_.draw_calls += overlay_->drawWorld(sceneTarget_, width, height, frameUniforms_, sizeof(FrameUniforms));
+    stats_.draw_calls += overlay_->drawText(sceneTarget_, width, height, camera_,
                                          [this](const float* anchor) { return anchorOccluded(anchor); });
+
+    if (postFx_) {
+        stats_.draw_calls += postFx_->run(surface_.needsOffscreenTarget() ? offscreenTarget_ : rhi::TargetHandle{},
+                                          offscreenDepth_, width, height, frameUniforms_, sizeof(FrameUniforms));
+    }
 
     if (host) device_.restoreHostState();
     stats_.cpu_ms_frame = msSince(frameStart);

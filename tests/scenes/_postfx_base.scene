@@ -1,0 +1,28 @@
+# Shared base for the postfx_* scenes: a dark street with bright emissive
+# signs (for bloom), boxes pressed together and against a wall (for SSAO) and
+# bright open ground (for the vignette). The *_off scenes include this and
+# enable nothing, so each effect has an on/off pair.
+size 480 270
+camera 0 7 16  0 2 0  50 0.3 200
+lighting sun 0.40 35  4 2048 60 0.6 1
+clear 0.45 0.6 0.8 1
+item cube 0 -0.5 0  60 1 60  0.55 0.55 0.5
+item cube 0 3 -6  24 6 1  0.7 0.65 0.6
+item cube -5 1 -4  2 2 2  0.7 0.7 0.7
+item cube -3 1 -4  2 2 2  0.7 0.7 0.7
+item cube -4 3 -4  2 2 2  0.7 0.7 0.7
+item cube 4 0.75 -3  1.5 1.5 1.5  0.7 0.7 0.7
+item cube 5.5 0.5 -3.5  1 1 1  0.7 0.7 0.7
+item cube 0 0.5 0  1 1 1  0.7 0.7 0.7
+item cube 1 0.5 0  1 1 1  0.7 0.7 0.7
+# Two glowing signs, one cyan and one warm, facing the camera.
+mesh 0.05 0.05 0.05
+vertices -9 3 -5.4  -5 3 -5.4  -5 5 -5.4  -9 5 -5.4
+uvs 0 1  1 1  1 0  0 0
+triangles 0 1 2  0 2 3
+mesh_emissive 0.1 0.8 1.0 3
+mesh 0.05 0.05 0.05
+vertices 5 3 -5.4  9 3 -5.4  9 5 -5.4  5 5 -5.4
+uvs 0 1  1 1  1 0  0 0
+triangles 0 1 2  0 2 3
+mesh_emissive 1.0 0.5 0.1 3

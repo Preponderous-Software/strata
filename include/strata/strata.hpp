@@ -90,6 +90,8 @@ public:
     // ABI 1.20. Exposure, tonemap and sRGB encode of the lit scene; see
     // strata_set_color_output.
     void setColorOutput(uint32_t flags, float exposure);
+    // ABI 1.27. Bloom, SSAO and vignette; see strata_set_post_fx. nullptr: all off.
+    void setPostFx(const StrataPostFx* fx);
     // ABI 1.21. STRATA_LIGHT_CULLING_*; see strata_set_light_culling.
     void setLightCulling(int32_t mode);
     // ABI 1.24. STRATA_OVERLAY_ORDER_*; see strata_set_overlay_order.

@@ -9,8 +9,8 @@ namespace Strata.Interop {
 
     public static class StrataAbi {
         public const uint Version = 1;
-        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring.</summary>
-        public const uint Minor = 26;
+        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring, 1.27 screen-space post effects.</summary>
+        public const uint Minor = 27;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
@@ -33,9 +33,11 @@ namespace Strata.Interop {
             StructMaterial = 18,       // ABI 1.20
             StructSpotLight = 19,      // ABI 1.20
             StructLightStats = 20,     // ABI 1.21
-            StructMeshInstance = 21;   // ABI 1.22
+            StructMeshInstance = 21,   // ABI 1.22
+            StructPostFx = 22;         // ABI 1.27
         public const uint TextureMipmaps = 0x1u, TextureClampU = 0x2u, TextureClampV = 0x4u;  // ABI 1.7
         public const uint TextureNearest = 0x8u;  // ABI 1.10
+        public const uint PostFxBloom = 0x1u, PostFxSsao = 0x2u, PostFxVignette = 0x4u;  // ABI 1.27
         public const uint MeshUnlit = 0x1u;  // ABI 1.7
         public const uint MeshTranslucent = 0x2u;  // ABI 1.11
         public const uint MeshColorsRgba = 0x4u;  // ABI 1.15
@@ -297,6 +299,19 @@ namespace Strata.Interop {
         public float cpu_ms_culling;
     }
 
+    /// <summary>StrataPostFx (ABI 1.27): 32 bytes, the screen-space post effects.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct StrataPostFx {
+        public uint flags;
+        public float bloom_threshold;
+        public float bloom_intensity;
+        public float bloom_radius;
+        public float ssao_radius;
+        public float ssao_strength;
+        public float vignette_strength;
+        public float vignette_radius;
+    }
+
     /// <summary>StrataMeshInstance (ABI 1.22): 80 bytes. One copy of an instanced mesh: a column-major model matrix (applied before the mesh's own) and a linear RGB tint multiplying its colours (alpha ignored).</summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe struct StrataMeshInstance {
@@ -401,6 +416,8 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_host_target(IntPtr engine, uint framebuffer, int width, int height, int depthConvention);
         /// <summary>ABI 1.26. Terrain closer than radius world units to the eye (horizontally, y up) is not drawn; 0 draws it all.</summary>
         [DllImport(Library)] public static extern int strata_set_near_clip_ring(IntPtr engine, float radius);
+        /// <summary>ABI 1.27. Bloom, SSAO and vignette (PostFx* flags); null or flags 0 turns them all off.</summary>
+        [DllImport(Library)] public static extern int strata_set_post_fx(IntPtr engine, StrataPostFx* fx);
         /// <summary>ABI 1.21. The light culling's numbers for the most recent end_frame.</summary>
         [DllImport(Library)] public static extern int strata_get_light_stats(IntPtr engine, StrataLightStats* stats);
         /// <summary>ABI 1.3. tile null removes the terrain.</summary>

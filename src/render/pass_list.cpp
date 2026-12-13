@@ -27,6 +27,7 @@ const std::vector<PassInfo>& framePasses() {
          {"color"}},
         {"overlay", {"lines", "points", "camera", "depth"}, {"color"}},
         {"text", {"rects", "text"}, {"color"}},
+        {"post", {"color", "depth"}, {"color"}},  // ABI 1.27; only when an effect is on
         {"readback", {"color"}, {"pixels"}},
     };
     return passes;

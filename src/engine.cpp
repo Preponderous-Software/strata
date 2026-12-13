@@ -190,6 +190,7 @@ void Engine::setMeshMaterial(uint32_t id, const StrataMaterial* material) {
     impl_->renderer->setMeshMaterial(id, material);
 }
 void Engine::setColorOutput(uint32_t flags, float exposure) { impl_->renderer->setColorOutput(flags, exposure); }
+void Engine::setPostFx(const StrataPostFx* fx) { impl_->renderer->setPostFx(fx); }
 void Engine::setLightCulling(int32_t mode) { impl_->renderer->setLightCulling(mode); }
 void Engine::setOverlayOrder(int32_t order) { impl_->renderer->setOverlayOrder(order); }
 void Engine::setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention) {

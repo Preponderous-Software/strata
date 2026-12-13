@@ -204,3 +204,24 @@ starting the upload) stayed under a millisecond even at 1024 lights.
 - **Not done here**: building the lists on the GPU (compute shaders are not
   in WebGL 2), light lists per mesh for meshes that do not move, and
   clustered culling for anything beyond point and spot lights.
+
+## Post effects (ABI 1.27)
+
+`strata_set_post_fx` enables screen-space bloom, SSAO and a vignette, each
+behind its own `STRATA_POSTFX_*` flag with its own settings in `StrataPostFx`.
+With no flag set (the default) nothing is allocated and no pass runs.
+
+- Bloom: pixels brighter than `bloom_threshold` (a soft knee) are copied to a
+  half-size target, blurred down through up to five levels and added back
+  with `bloom_intensity`; `bloom_radius` widens the blur taps.
+- SSAO: from the depth buffer the pass rebuilds view positions and normals,
+  takes 12 hemisphere samples within `ssao_radius` (rotated per pixel), raises
+  the occlusion to `ssao_strength`, blurs it depth-aware and multiplies the
+  frame. Sky pixels are skipped.
+- Vignette: a smooth darkening toward the corners, `vignette_strength` at the
+  corners from `vignette_radius` (fraction of the half-diagonal) outward.
+
+The effects run on the finished frame, after the overlays and text, so they
+also touch lines and labels, and they see the 8-bit tonemapped colour rather
+than HDR, so bloom picks pixels by display brightness. The passes run on the
+GL 4.5 and the GLES 3 (web) devices from the same shader source.

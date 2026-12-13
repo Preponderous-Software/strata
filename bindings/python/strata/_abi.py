@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 26
+ABI_MINOR = 27
 
 # ---------------------------------------------------------------- status
 
@@ -106,6 +106,7 @@ LINES_ROUND_CAPS = 0x2  # ABI 1.13, strata_submit_wide_lines only
 TEXT_SHADOW = 0x1  # ABI 1.5
 TEXT_DEPTH_TEST = 0x2  # ABI 1.25, world text only
 DEPTH_GL, DEPTH_ZERO_ONE, DEPTH_REVERSED_Z = 0, 1, 2  # ABI 1.26
+POSTFX_BLOOM, POSTFX_SSAO, POSTFX_VIGNETTE = 0x1, 0x2, 0x4  # ABI 1.27
 
 CLEAR_COLOR = 1 << 0
 CLEAR_DEPTH = 1 << 1
@@ -443,6 +444,23 @@ class MeshInstance(Structure):
     ]
 
 
+class PostFx(Structure):
+    """ABI 1.27. 32 bytes: the screen-space post effects (bloom, SSAO, vignette)."""
+
+    STRUCT_ID = 22
+    ABI_MINOR = 27
+    _fields_ = [
+        ("flags", c_uint32),
+        ("bloom_threshold", c_float),
+        ("bloom_intensity", c_float),
+        ("bloom_radius", c_float),
+        ("ssao_radius", c_float),
+        ("ssao_strength", c_float),
+        ("vignette_strength", c_float),
+        ("vignette_radius", c_float),
+    ]
+
+
 #: Every boundary struct, in STRATA_STRUCT_* id order.
 STRUCTS = (
     RenderItem,
@@ -467,6 +485,7 @@ STRUCTS = (
     SpotLight,
     LightStats,
     MeshInstance,
+    PostFx,
 )
 
 # ---------------------------------------------------------------- functions
@@ -518,6 +537,7 @@ FUNCTIONS = {
     "strata_set_color_output": (20, _status, [_engine, c_uint32, c_float]),
     "strata_set_light_culling": (21, _status, [_engine, c_int32]),
     "strata_get_light_stats": (21, _status, [_engine, _p(LightStats)]),
+    "strata_set_post_fx": (27, _status, [_engine, _p(PostFx)]),
     "strata_set_overlay_order": (24, _status, [_engine, c_int32]),
     "strata_set_host_target": (26, _status, [_engine, c_uint32, c_int32, c_int32, c_int32]),
     "strata_set_near_clip_ring": (26, _status, [_engine, c_float]),

@@ -1,0 +1,3 @@
+# Bloom on: threshold 0.93, intensity 1.2, radius 2.0; the signs glow into the dark.
+include _postfx_base.scene
+postfx bloom 0.93 1.2 2.0

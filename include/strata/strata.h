@@ -119,9 +119,11 @@
  *   1.25 occluded world text (STRATA_TEXT_DEPTH_TEST)
  *   1.26 a host framebuffer and depth convention (strata_set_host_target,
  *        STRATA_DEPTH_*) and a terrain near clip ring
- *        (strata_set_near_clip_ring) */
+ *        (strata_set_near_clip_ring)
+ *   1.27 screen-space post-processing: bloom, SSAO and a vignette
+ *        (StrataPostFx, strata_set_post_fx, STRATA_POSTFX_*) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 26u
+#define STRATA_ABI_MINOR 27u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -786,7 +788,8 @@ enum {
     STRATA_STRUCT_MATERIAL = 18,         /* ABI 1.20 */
     STRATA_STRUCT_SPOT_LIGHT = 19,       /* ABI 1.20 */
     STRATA_STRUCT_LIGHT_STATS = 20,      /* ABI 1.21 */
-    STRATA_STRUCT_MESH_INSTANCE = 21     /* ABI 1.22 */
+    STRATA_STRUCT_MESH_INSTANCE = 21,    /* ABI 1.22 */
+    STRATA_STRUCT_POST_FX = 22           /* ABI 1.27 */
 };
 
 /* Field ids for strata_struct_field_offset(STRATA_STRUCT_RENDER_ITEM, ...). */
@@ -1080,6 +1083,44 @@ STRATA_API StrataStatus strata_get_light_stats(const StrataEngine* engine, Strat
  * never changed: their colours stay what the host passed. It stays until the
  * next call; an invalid value changes nothing. */
 STRATA_API StrataStatus strata_set_color_output(StrataEngine* engine, uint32_t flags, float exposure);
+
+/* ABI 1.27. STRATA_POSTFX_* flags for StrataPostFx.flags. Every effect is off
+ * until its flag is set. */
+#define STRATA_POSTFX_BLOOM 0x1u    /* bright areas glow: a threshold, a blur chain and an additive blend */
+#define STRATA_POSTFX_SSAO 0x2u     /* screen-space ambient occlusion from the depth buffer, blurred */
+#define STRATA_POSTFX_VIGNETTE 0x4u /* darkens the corners */
+
+/* ABI 1.27. Screen-space post-processing (strata_set_post_fx). 32 bytes. Only
+ * the fields of an enabled effect are read and validated.
+ *   bloom_threshold   0..1   output brightness (max of r, g, b) above which a pixel glows
+ *   bloom_intensity   0..8   how much of the blurred glow is added back
+ *   bloom_radius      0..4   blur spread in texels of the smallest level (1 is typical)
+ *   ssao_radius       > 0    world-space reach of the occlusion, in scene units
+ *   ssao_strength     0..8   exponent of the occlusion: 0 none, 1 plain, larger darker
+ *   vignette_strength 0..1   darkening at the extreme corners
+ *   vignette_radius   0..1.5 distance from the centre (0 centre, 1 corner) where it starts */
+typedef struct StrataPostFx {
+    uint32_t flags;
+    float bloom_threshold;
+    float bloom_intensity;
+    float bloom_radius;
+    float ssao_radius;
+    float ssao_strength;
+    float vignette_strength;
+    float vignette_radius;
+} StrataPostFx;
+
+/* ABI 1.27. Sets the post-processing, or turns all of it off when `fx` is
+ * NULL or fx->flags is 0 (the default, and then the frame is drawn exactly as
+ * by a library without it, with no extra passes or targets). The effects run
+ * on the finished 8-bit frame of the scene, its lines, points and text
+ * included, after strata_set_color_output's tonemap and sRGB encode, so
+ * they see (and blur) the colours that would have been shown; SSAO also
+ * needs the depth buffer, so it skips sky pixels (depth 1). On a window or
+ * host-context surface the scene is drawn into an offscreen target and the
+ * result is written to the framebuffer. Works on the GL 4.5 and GLES 3.0 /
+ * WebGL 2 devices. An invalid value changes nothing. */
+STRATA_API StrataStatus strata_set_post_fx(StrataEngine* engine, const StrataPostFx* fx);
 
 /* ABI 1.3. Replaces the scene's terrain with a mesh built from `tile`, or
  * removes it when tile is NULL. The tile is validated first; on an invalid one

@@ -232,6 +232,25 @@ void parse(const std::string& path, Scene& scene, int depth) {
             }
             if (!any) bad(where, "expected 'srgb', 'reinhard', 'aces' or 'exposure <e>' after 'output'");
             scene.hasOutput = true;
+        } else if (word == "postfx") {
+            std::string effect;
+            if (!(in >> effect)) bad(where, "expected 'bloom', 'ssao' or 'vignette' after 'postfx'");
+            if (effect == "bloom") {
+                scene.postFx.flags |= STRATA_POSTFX_BLOOM;
+                read(in, scene.postFx.bloom_threshold, where, "bloom threshold");
+                read(in, scene.postFx.bloom_intensity, where, "bloom intensity");
+                read(in, scene.postFx.bloom_radius, where, "bloom radius");
+            } else if (effect == "ssao") {
+                scene.postFx.flags |= STRATA_POSTFX_SSAO;
+                read(in, scene.postFx.ssao_radius, where, "ssao radius");
+                read(in, scene.postFx.ssao_strength, where, "ssao strength");
+            } else if (effect == "vignette") {
+                scene.postFx.flags |= STRATA_POSTFX_VIGNETTE;
+                read(in, scene.postFx.vignette_strength, where, "vignette strength");
+                read(in, scene.postFx.vignette_radius, where, "vignette radius");
+            } else {
+                bad(where, "unknown postfx effect '" + effect + "'");
+            }
         } else if (word == "mesh_cutoff") {
             if (scene.meshes.empty()) bad(where, "'mesh_cutoff' before 'mesh'");
             read(in, scene.meshes.back().material.alpha_cutoff, where, "alpha cutoff");

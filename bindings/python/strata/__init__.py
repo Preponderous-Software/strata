@@ -43,6 +43,7 @@ from ._abi import (
     LineVertex,
     Lighting,
     LightStats,
+    PostFx,
     LogFn,
     Material,
     Mesh,
@@ -404,6 +405,11 @@ class Engine:
         stats = LightStats()
         self._call("strata_get_light_stats", ctypes.byref(stats))
         return stats
+
+    def set_post_fx(self, fx: Optional[PostFx] = None) -> None:
+        """ABI 1.27. Screen-space bloom, SSAO and vignette (POSTFX_* flags,
+        each with its own settings). None or flags 0 turns them all off."""
+        self._call("strata_set_post_fx", ctypes.byref(fx) if fx is not None else None)
 
     def set_color_output(self, flags: int = 0, exposure: float = 1.0) -> None:
         """ABI 1.20. OUTPUT_* flags (at most one tonemap) and an exposure in
