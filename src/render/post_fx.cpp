@@ -109,8 +109,10 @@ const char* kUp =
 // SSAO: 12 points in the hemisphere above the surface (turned a different
 // amount at each pixel), within the radius; each counts as blocked when the
 // depth buffer, seen from the camera through that point, is nearer than the
-// point, with a fade for surfaces far in front of the point (so a distant
-// object does not darken what is behind it). Result in red, 1 = open.
+// point. A blocker more than the radius in front does not count (so a distant
+// object does not darken what is behind it), and where the radius is under a
+// few pixels on screen the effect fades out (no noise at the horizon).
+// Result in red, 1 = open.
 const char* kAo =
     "#version 450 core\n"
     "layout(binding = 0) uniform sampler2D uDepth;\n" STRATA_POST_BLOCK
@@ -148,10 +150,12 @@ const char* kAo =
     "        if (sd >= 1.0) continue;\n"
     "        float sz = strataViewZ(sd);\n"
     "        float blocked = sz > s.z + 0.03 * radius ? 1.0 : 0.0;\n"
-    "        float reach = smoothstep(0.0, 1.0, radius / max(abs(p.z - sz), 1e-4));\n"
+    "        float reach = 1.0 - smoothstep(0.5 * radius, radius, abs(p.z - sz));\n"
     "        occ += blocked * reach;\n"
     "    }\n"
     "    float ao = clamp(1.0 - occ / 12.0, 0.0, 1.0);\n"
+    "    float pixels = radius * uProjection[1][1] * 0.5 * size.y / max(-p.z, 1e-4);\n"
+    "    ao = mix(1.0, ao, smoothstep(1.0, 3.0, pixels));\n"
     "    fragColor = vec4(vec3(pow(ao, uB.y)), 1.0);\n"
     "}\n";
 
