@@ -144,6 +144,16 @@ namespace Strata.Interop.Tests {
         }
 
         [Fact]
+        public unsafe void Abi127PostFxMatchesNativeAndRejectsANullEngine() {
+            Assert.Equal(32, Unsafe.SizeOf<StrataPostFx>());
+            AssertLayout<StrataPostFx>(StrataAbi.StructPostFx, "flags", "bloom_threshold", "bloom_intensity",
+                                       "bloom_radius", "ssao_radius", "ssao_strength", "vignette_strength",
+                                       "vignette_radius");
+            var fx = new StrataPostFx { flags = StrataAbi.PostFxBloom };
+            Assert.Equal(1, StrataNative.strata_set_post_fx(IntPtr.Zero, &fx));  // STRATA_ERROR_INVALID_ARGUMENT
+        }
+
+        [Fact]
         public unsafe void Abi121LightStatsMatchNativeAndCallsRejectANullEngine() {
             Assert.Equal(40, Unsafe.SizeOf<StrataLightStats>());
             AssertLayout<StrataLightStats>(StrataAbi.StructLightStats, "mode", "point_lights", "spot_lights",

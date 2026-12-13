@@ -18,6 +18,7 @@ add_executable(strata-unit-tests
     test_ray_pick.cpp
     test_depth_readback.cpp
     test_pass_list.cpp
+    test_post_fx.cpp
     test_overlay.cpp
     test_image_compare.cpp
     test_image_png.cpp

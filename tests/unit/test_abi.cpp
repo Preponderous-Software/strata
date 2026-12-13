@@ -134,6 +134,9 @@ static_assert(STRATA_STRUCT_LIGHT_STATS == 20, "");
 static_assert(STRATA_LIGHT_CULLING_NONE == 0 && STRATA_LIGHT_CULLING_CLUSTERED == 1, "");
 static_assert(STRATA_MAX_CLUSTERED_LIGHTS == 4096 && STRATA_MAX_LIGHTS_PER_CLUSTER == 256, "");
 // ABI 1.22: StrataMeshInstance is also the GPU's per-instance layout.
+static_assert(sizeof(StrataPostFx) == 32, "");
+static_assert(offsetof(StrataPostFx, bloom_threshold) == 4, "");
+static_assert(offsetof(StrataPostFx, vignette_radius) == 28, "");
 static_assert(sizeof(StrataMeshInstance) == 80, "");
 static_assert(offsetof(StrataMeshInstance, model) == 0, "");
 static_assert(offsetof(StrataMeshInstance, tint) == 64, "");
@@ -149,7 +152,8 @@ TEST(abi_version_is_reported) {
     CHECK(strata_abi_version() == STRATA_ABI_VERSION);
     CHECK(std::strlen(strata_version_string()) > 0);
     CHECK(strata_abi_minor() == STRATA_ABI_MINOR);
-    CHECK(strata_abi_minor() >= 26u);
+    CHECK(strata_abi_minor() >= 27u);
+    CHECK(strata_set_post_fx(nullptr, nullptr) == STRATA_ERROR_INVALID_ARGUMENT);
 }
 
 TEST(abi_1_24_overlay_order_rejects_a_null_engine) {
@@ -186,7 +190,7 @@ TEST(abi_1_20_material_and_spot_light_layouts_are_queryable) {
     CHECK(strata_struct_size(STRATA_STRUCT_SPOT_LIGHT) == 56);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_SPOT_LIGHT, 2) == 16);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_SPOT_LIGHT, 7) == 52);
-    CHECK(strata_struct_size(STRATA_STRUCT_MESH_INSTANCE + 1) == -1);
+    CHECK(strata_struct_size(STRATA_STRUCT_POST_FX + 1) == -1);
 }
 
 TEST(abi_1_20_camera_ortho_builds_an_orthographic_projection) {
@@ -325,7 +329,7 @@ TEST(abi_1_8_calls_reject_bad_arguments_without_a_context) {
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 3) == 12);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 4) == 24);
     CHECK(strata_struct_field_offset(STRATA_STRUCT_RAY_HIT, 5) == -1);
-    CHECK(strata_struct_size(22) == -1);  // one past the last struct id (ABI 1.22)
+    CHECK(strata_struct_size(23) == -1);  // one past the last struct id (ABI 1.22)
     const uint8_t texel[4] = {255, 255, 255, 255};
     StrataEngine* engine = reinterpret_cast<StrataEngine*>(0x1);  // never dereferenced: pointers are checked first
     CHECK(strata_update_texture_rgba8(nullptr, 1, 0, 0, 1, 1, texel) == STRATA_ERROR_INVALID_ARGUMENT);

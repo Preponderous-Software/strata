@@ -78,6 +78,10 @@
 //                                 (ABI 1.20: strata_set_spot_lights; shadow is STRATA_SPOT_LIGHT_CAST_SHADOWS)
 //   output [srgb] [reinhard|aces] [exposure <e>]
 //                                 (ABI 1.20: strata_set_color_output; at least one option)
+//   postfx bloom <threshold> <intensity> <radius>
+//   postfx ssao <radius> <strength>
+//   postfx vignette <strength> <radius>
+//                                 (ABI 1.27: strata_set_post_fx; one line per effect, any order)
 //   texture <name> discs <w> <h> <cells_u> <cells_v> <r g b> [options]
 //                                 (ABI 1.20 test asset: a round blob per cell, opaque inside and fully
 //                                  transparent between, for alpha cutout; texture options as above, plus
@@ -175,6 +179,7 @@ struct Scene {
     std::vector<StrataSpotLight> spotLights;  // ABI 1.20
     int32_t lightCulling = -1;                // ABI 1.21: STRATA_LIGHT_CULLING_*, or -1 for unset
     bool hasOutput = false;                   // ABI 1.20
+    StrataPostFx postFx{};                    // ABI 1.27: flags 0 when the scene has no 'postfx' line
     uint32_t outputFlags = 0;
     float outputExposure = 1.0f;
     bool hasTerrain = false;

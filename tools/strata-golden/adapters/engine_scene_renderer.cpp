@@ -67,6 +67,7 @@ bool EngineSceneRenderer::render(const scene::Scene& scene, int32_t surface, ima
         ok = ok && check(strata_set_color_output(engine, scene.outputFlags, scene.outputExposure),
                          "strata_set_color_output");
     }
+    if (scene.postFx.flags != 0) ok = ok && check(strata_set_post_fx(engine, &scene.postFx), "strata_set_post_fx");
     if (scene.hasTerrain) {
         StrataTerrainTile tile = scene.terrain;  // point at this scene's arrays, whatever copies were made
         tile.heights = scene.terrainHeights.data();

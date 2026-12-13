@@ -1,0 +1,3 @@
+# SSAO disabled: the base scene, unchanged.
+include _postfx_base.scene
+

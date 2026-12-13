@@ -18,6 +18,7 @@
 #include "render/cascades.hpp"
 #include "render/clusters.hpp"
 #include "render/overlay.hpp"
+#include "render/post_fx.hpp"
 #include "render/ray_pick.hpp"
 #include "render/terrain_mesh.hpp"
 #include "render/sun.hpp"
@@ -47,6 +48,7 @@ public:
     void setPointLights(const StrataPointLight* lights, size_t count);
     void setSpotLights(const StrataSpotLight* lights, size_t count);  // ABI 1.20
     void setColorOutput(uint32_t flags, float exposure);              // ABI 1.20
+    void setPostFx(const StrataPostFx* fx);                           // ABI 1.27
     // ABI 1.21: STRATA_LIGHT_CULLING_*. Back to NONE with more lights set
     // than it allows throws INVALID_STATE.
     void setLightCulling(int32_t mode);
@@ -231,6 +233,10 @@ private:
     // Headless surfaces draw here instead of a default framebuffer.
     rhi::TextureHandle offscreenColor_, offscreenDepth_;
     rhi::TargetHandle offscreenTarget_;
+    // ABI 1.27: null (and so free) while no post-processing effect is on.
+    std::unique_ptr<PostFx> postFx_;
+    uint32_t postFxFlags_ = 0;
+    rhi::TargetHandle sceneTarget_;  // where this frame's scene passes draw
     int offscreenWidth_ = 0, offscreenHeight_ = 0;
     // Depth readback (ABI 1.9): the depth attachment's floats, bit for bit, in
     // an RGBA8 target the size of the offscreen one, made on first use.

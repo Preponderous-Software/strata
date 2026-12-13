@@ -55,6 +55,9 @@
 // ABI 1.26
 #pragma GCC poison strata_set_host_target strata_set_near_clip_ring STRATA_DEPTH_GL STRATA_DEPTH_ZERO_ONE
 #pragma GCC poison STRATA_DEPTH_REVERSED_Z
+// ABI 1.27
+#pragma GCC poison StrataPostFx strata_set_post_fx
+#pragma GCC poison STRATA_STRUCT_POST_FX
 // ABI 1.25
 #pragma GCC poison STRATA_TEXT_DEPTH_TEST
 #pragma GCC poison STRATA_LIGHT_CULLING_NONE STRATA_LIGHT_CULLING_CLUSTERED STRATA_MAX_CLUSTERED_LIGHTS

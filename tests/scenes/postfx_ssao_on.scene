@@ -1,0 +1,3 @@
+# SSAO on: radius 1.0, strength 1.5; contact darkening where boxes meet the wall and ground.
+include _postfx_base.scene
+postfx ssao 1.0 1.5

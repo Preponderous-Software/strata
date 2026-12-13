@@ -25,6 +25,21 @@ Hosting Strata inside another renderer (ABI 1.26, compatible;
 - Test: `test_host_target` composites over a host FBO in all three depth
   conventions and checks the ring, headless through EGL.
 
+Screen-space post effects (ABI 1.27, compatible; `STRATA_ABI_VERSION` stays 1).
+
+- `strata_set_post_fx` / `StrataPostFx` (ABI 1.27; C#, Python; compatible):
+  bloom (threshold, intensity, radius; a soft-threshold prefilter, a
+  downsample chain of up to 5 levels and an additive upsample chain), SSAO
+  (radius, strength; view position rebuilt from the depth buffer, 12
+  hemisphere samples, a depth-aware 5x5 blur) and a vignette, each with its
+  own `STRATA_POSTFX_*` flag. Off by default and a zero-cost no-op while no
+  flag is set: no offscreen colour target, no pass, no pipeline is created,
+  so every existing golden is unchanged. Runs on the GL 4.5 and GLES 3 (web)
+  devices. The effects work on the finished 8-bit frame, after the overlays
+  and text, so lines and text are blurred or darkened too; SSAO skips sky
+  pixels. New goldens `postfx_{bloom,ssao,vignette}_{on,off}`, the
+  `postfx` scene line, unit tests.
+
 ## 0.14.0
 Instanced meshes (ABI 1.22), a shadow distance that fits the view (ABI 1.23),
 an overlay draw order (ABI 1.24), world text hidden behind terrain and meshes

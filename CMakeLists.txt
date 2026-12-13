@@ -122,6 +122,7 @@ set(STRATA_ENGINE_SOURCES
     src/render/static_mesh.cpp
     src/render/ray_pick.cpp
     src/render/depth_readback.cpp
+    src/render/post_fx.cpp
     src/render/pass_list.cpp
     src/render/overlay.cpp
     src/render/renderer.cpp
