@@ -1,6 +1,7 @@
 add_executable(strata-unit-tests
     main.cpp
     test_abi.cpp
+    test_host_target.cpp
     test_drive.cpp
     test_drive_characterization.cpp
     test_drive_ports.cpp

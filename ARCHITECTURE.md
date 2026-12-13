@@ -90,7 +90,7 @@ Emscripten builds always use GLES 3.0.
 |---|---|---|---|
 | `STRATA_SURFACE_WINDOW` | SDL3 (`SDL_GL_CreateContext`, 4.5 core; GLES 3.0 / WebGL 2 under Emscripten) | the window's back buffer (the canvas in a browser) | games; CI's Xvfb check; the browser demo |
 | `STRATA_SURFACE_HEADLESS` | EGL. Display: `EGL_MESA_platform_surfaceless`, else `EGL_EXT_platform_device`, else default; no surface | an offscreen RGBA8 + depth target | golden images, CI |
-| `STRATA_SURFACE_HOST_CONTEXT` | whatever is current; GL loaded through the host's `get_proc_address` | the host's bound framebuffer | Beyond Nations phase B1 (inside Silk.NET's window) |
+| `STRATA_SURFACE_HOST_CONTEXT` | whatever is current; GL loaded through the host's `get_proc_address` | framebuffer 0, or the host framebuffer object given to `strata_set_host_target` (ABI 1.26) | Beyond Nations phase B1 (inside Silk.NET's window) |
 
 On platforms without EGL (Windows, macOS, browsers), a headless request falls
 back to a hidden SDL3 window. Natively that window only carries the GL

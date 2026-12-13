@@ -387,6 +387,18 @@ class Engine:
         drawn in the order they were submitted)."""
         self._call("strata_set_overlay_order", order)
 
+    def set_host_target(self, framebuffer: int, width: int, height: int, depth_convention: int = 0) -> None:
+        """ABI 1.26, host-context surfaces only. Draw into the GL framebuffer
+        object `framebuffer` (0: the default one) of `width` x `height`
+        pixels (both 0 keeps the size), with DEPTH_GL, DEPTH_ZERO_ONE or
+        DEPTH_REVERSED_Z depth."""
+        self._call("strata_set_host_target", framebuffer, width, height, depth_convention)
+
+    def set_near_clip_ring(self, radius: float) -> None:
+        """ABI 1.26. Terrain closer than `radius` world units to the eye
+        (horizontally, y up) is not drawn; 0 draws it all."""
+        self._call("strata_set_near_clip_ring", radius)
+
     def light_stats(self) -> LightStats:
         """ABI 1.21. The light culling's numbers for the most recent end_frame."""
         stats = LightStats()

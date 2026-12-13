@@ -48,8 +48,9 @@ struct FrameUniforms {
     glm::vec4 cascadeTexel;
     glm::ivec4 shadowInfo;
     glm::vec4 output;  // ABI 1.20: x exposure, y STRATA_OUTPUT_* flags
+    glm::vec4 ring;    // ABI 1.26: x terrain near clip ring radius
 };
-static_assert(sizeof(FrameUniforms) == 656, "FrameUniforms must match the std140 Frame block");
+static_assert(sizeof(FrameUniforms) == 672, "FrameUniforms must match the std140 Frame block");
 
 // std140 mirror of the PointLights block in shaders.hpp.
 struct PointLightUniforms {
@@ -316,14 +317,26 @@ void Renderer::buildPipelines() {
         {1, 0, 3, AttribType::Float, 3 * sizeof(float)},
         {5, 0, 3, AttribType::Float, 6 * sizeof(float)},
     };
+    // ABI 1.26: terrain fragments inside the near clip ring (horizontal
+    // distance from the eye, Y up) are discarded; the shadow passes keep them.
+    const auto withRing = [](const char* source) {
+        std::string text = source;
+        const std::string main = "void main() {\n";
+        text.insert(text.find(main) + main.size(),
+                    "    if (uRing.x > 0.0 && length(vWorld.xz - uEye.xz) < uRing.x) discard;\n");
+        return text;
+    };
+    const std::string terrainLegacyFragment = withRing(shaders::kLegacyFragment);
+    const std::string terrainSunFragment = withRing(shaders::kSunFragment);
     PipelineDesc terrain = legacy;
     terrain.name = "opaque.terrain.legacy";
     terrain.vertexSource = shaders::kTerrainVertex;
+    terrain.fragmentSource = terrainLegacyFragment.c_str();
     terrain.buffers = terrainBuffers;
     terrain.attributes = terrainAttributes;
     terrainLegacyPipeline_ = device_.createPipeline(terrain);
     terrain.name = "opaque.terrain.sun";
-    terrain.fragmentSource = shaders::kSunFragment;
+    terrain.fragmentSource = terrainSunFragment.c_str();
     terrainSunPipeline_ = device_.createPipeline(terrain);
 
     // Static meshes: made on first use by meshPipeline(), one per variant
@@ -649,6 +662,32 @@ void Renderer::assignShadowSlots() {
 }
 
 void Renderer::setOverlayOrder(int32_t order) { overlay_->setOrder(order); }
+
+void Renderer::setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention) {
+    if (std::strcmp(surface_.kind(), "host-context") != 0) {
+        fail(STRATA_ERROR_UNSUPPORTED, "a host target needs a host-context surface");
+    }
+    if (!device_.supportsHostTarget()) fail(STRATA_ERROR_UNSUPPORTED, "this GL device cannot draw into a host framebuffer");
+    if (depthConvention < STRATA_DEPTH_GL || depthConvention > STRATA_DEPTH_REVERSED_Z) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "depth_convention must be a STRATA_DEPTH_* value");
+    }
+    if (width < 0 || height < 0 || (width == 0) != (height == 0)) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "width and height must both be positive, or both 0 to keep the size");
+    }
+    if (framebuffer == 0 && depthConvention != STRATA_DEPTH_GL) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "a [0,1] depth convention needs a host framebuffer object, not 0");
+    }
+    device_.setHostTarget(framebuffer, depthConvention);
+    depthConvention_ = depthConvention;
+    if (width > 0) surface_.resize(width, height);
+}
+
+void Renderer::setNearClipRing(float radius) {
+    if (!(radius >= 0.0f) || !std::isfinite(radius)) {
+        fail(STRATA_ERROR_INVALID_ARGUMENT, "the near clip ring radius must be finite and >= 0");
+    }
+    nearClipRing_ = radius;
+}
 
 void Renderer::setColorOutput(uint32_t flags, float exposure) {
     const uint32_t known = STRATA_OUTPUT_SRGB | STRATA_OUTPUT_TONEMAP_REINHARD | STRATA_OUTPUT_TONEMAP_ACES;
@@ -1305,6 +1344,7 @@ void Renderer::writeFrameUniforms(int width, int height, const Cascades* cascade
     (void)width;
     (void)height;
     u.output = glm::vec4(outputExposure_, static_cast<float>(outputFlags_), 0.0f, 0.0f);  // ABI 1.20
+    u.ring = glm::vec4(nearClipRing_, 0.0f, 0.0f, 0.0f);                                     // ABI 1.26
 
     if (lighting_.mode == STRATA_LIGHTING_LEGACY) {
         u.light = glm::vec4(lighting_.legacy_direction[0], lighting_.legacy_direction[1],
@@ -1787,7 +1827,12 @@ void Renderer::endFrame() {
     stats_.cpu_ms_opaque = msSince(t);
 
     t = Clock::now();
-    if (sun && (frame_.clear_flags & STRATA_CLEAR_SKY)) skyPass(width, height);
+    if (sun && (frame_.clear_flags & STRATA_CLEAR_SKY)) {
+        if (depthConvention_ == STRATA_DEPTH_REVERSED_Z) {
+            fail(STRATA_ERROR_UNSUPPORTED, "STRATA_CLEAR_SKY is not supported with STRATA_DEPTH_REVERSED_Z");
+        }
+        skyPass(width, height);
+    }
     stats_.cpu_ms_sky = msSince(t);
 
     translucentPass(width, height);

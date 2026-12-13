@@ -116,9 +116,12 @@
  *        (STRATA_SHADOW_DISTANCE_FIT)
  *   1.24 overlay draw order (strata_set_overlay_order,
  *        STRATA_OVERLAY_ORDER_*)
- *   1.25 occluded world text (STRATA_TEXT_DEPTH_TEST) */
+ *   1.25 occluded world text (STRATA_TEXT_DEPTH_TEST)
+ *   1.26 a host framebuffer and depth convention (strata_set_host_target,
+ *        STRATA_DEPTH_*) and a terrain near clip ring
+ *        (strata_set_near_clip_ring) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 25u
+#define STRATA_ABI_MINOR 26u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -187,7 +190,8 @@ enum {
                                        platform events (browser: a hidden canvas, drawn directly).
                                        On WSL2 (/dev/dxg) with no Mesa driver chosen in the environment, the engine
                                        sets GALLIUM_DRIVER=llvmpipe first; GALLIUM_DRIVER=d3d12 opts back in */
-    STRATA_SURFACE_HOST_CONTEXT = 2 /* draw into the GL context current on the calling thread */
+    STRATA_SURFACE_HOST_CONTEXT = 2 /* draw into the GL context current on the calling thread, into framebuffer 0 or
+                                       the host framebuffer object of strata_set_host_target (ABI 1.26) */
 };
 
 enum {
@@ -996,6 +1000,61 @@ enum {
  * before both. An unknown value is STRATA_ERROR_INVALID_ARGUMENT and changes
  * nothing. */
 STRATA_API StrataStatus strata_set_overlay_order(StrataEngine* engine, int32_t order);
+
+/* ABI 1.26. strata_set_host_target's depth_convention: how the host's depth
+ * buffer, and so the projection in strata_set_camera, are laid out. */
+enum {
+    STRATA_DEPTH_GL = 0,         /* clip depth -1..1, depth buffer 0..1, near = 0, test LESS (the default) */
+    STRATA_DEPTH_ZERO_ONE = 1,   /* clip depth 0..1 (glClipControl ZERO_TO_ONE), near = 0, test LESS */
+    STRATA_DEPTH_REVERSED_Z = 2  /* clip depth 0..1, near = 1 and far = 0, test GREATER; a depth clear writes 0 */
+};
+
+/* ABI 1.26, STRATA_SURFACE_HOST_CONTEXT only (else STRATA_ERROR_UNSUPPORTED;
+ * so is a GLES 3.0 device). Where Strata draws. framebuffer is a GL
+ * framebuffer object name of the host's context: Strata binds it for its
+ * scene passes, draws into its colour and depth attachments (it needs both
+ * for depth testing against the host) and reads pixels from it. 0 is the
+ * default framebuffer, as before. Strata does NOT draw into "whatever
+ * framebuffer is bound" when it is called: earlier documentation said so and
+ * was wrong, the bound framebuffer is restored afterwards (unless
+ * STRATA_FLAG_NO_HOST_STATE) and otherwise ignored.
+ *
+ * width and height are the framebuffer's size in pixels (both > 0), or both 0
+ * to keep the size already set (strata_resize, strata_create). The target
+ * stays until the next call; the host calls this again when it recreates its
+ * framebuffer, since a new object has a new name.
+ *
+ * depth_convention (STRATA_DEPTH_*) tells Strata how the host's depth buffer
+ * works. Pass the host's own camera in strata_set_camera: the projection
+ * Strata multiplies by is the host's, unchanged, and for a [0,1] convention
+ * Strata sets glClipControl(LOWER_LEFT, ZERO_TO_ONE) for the passes on the
+ * host framebuffer only (its shadow maps keep their own); the host's
+ * clip-control state is saved and put back with the rest of the GL state.
+ * With a [0,1] convention framebuffer must not be 0. Reversed depth turns
+ * every depth test around (a fragment passes when its depth is GREATER) and
+ * makes STRATA_CLEAR_DEPTH write 0; STRATA_CLEAR_SKY is then
+ * STRATA_ERROR_UNSUPPORTED at strata_end_frame (the sky is not a reversed-Z
+ * pass).
+ *
+ * Compositing over the host's content is the existing StrataFrameDesc.
+ * clear_flags: 0 keeps the host's colour and depth and tests against them;
+ * STRATA_CLEAR_COLOR and STRATA_CLEAR_DEPTH clear them. Translucent meshes
+ * and overlays test against the same depth. strata_read_pixels_rgba8 reads
+ * the host framebuffer; strata_read_depth_f32 is still refused on host
+ * surfaces (it samples an engine-owned depth texture). An unknown convention
+ * is STRATA_ERROR_INVALID_ARGUMENT and changes nothing. */
+STRATA_API StrataStatus strata_set_host_target(StrataEngine* engine, uint32_t framebuffer, int32_t width,
+                                               int32_t height, int32_t depth_convention);
+
+/* ABI 1.26. A near clip ring for terrain (strata_set_terrain): terrain
+ * fragments whose horizontal distance from the camera's eye (x and z of
+ * StrataCamera.eye, y is up) is below radius world units are not drawn, so a
+ * host that draws its own terrain near the camera never overlaps Strata's.
+ * 0 (the default) draws everything. Terrain only: meshes, primitives and
+ * text are unaffected, and the ring does not remove terrain from the shadow
+ * maps. It stays until the next call. Negative or non-finite is
+ * STRATA_ERROR_INVALID_ARGUMENT. */
+STRATA_API StrataStatus strata_set_near_clip_ring(StrataEngine* engine, float radius);
 
 /* ABI 1.21. Fills *out with the light culling's numbers for the most recent
  * strata_end_frame (see StrataLightStats). */

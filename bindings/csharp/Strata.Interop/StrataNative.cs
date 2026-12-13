@@ -9,8 +9,8 @@ namespace Strata.Interop {
 
     public static class StrataAbi {
         public const uint Version = 1;
-        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text.</summary>
-        public const uint Minor = 25;
+        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring.</summary>
+        public const uint Minor = 26;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
@@ -65,6 +65,7 @@ namespace Strata.Interop {
         public const uint LinesRoundCaps = 0x2u;  // ABI 1.13, strata_submit_wide_lines only
         public const uint TextShadow = 0x1u;  // ABI 1.5
         public const uint TextDepthTest = 0x2u;  // ABI 1.25, world text only
+        public const int DepthGl = 0, DepthZeroOne = 1, DepthReversedZ = 2;  // ABI 1.26
 
         public const int Ok = 0;
     }
@@ -396,6 +397,10 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_light_culling(IntPtr engine, int mode);
         /// <summary>ABI 1.24. OverlayOrderRectsFirst (the default: every rectangle, then the text) or OverlayOrderSubmission (rectangles and screen text in the order submitted).</summary>
         [DllImport(Library)] public static extern int strata_set_overlay_order(IntPtr engine, int order);
+        /// <summary>ABI 1.26, host-context surfaces only. Draw into GL framebuffer object framebuffer (0: the default one) of width x height pixels (both 0 keeps the size); depthConvention is DepthGl (0), DepthZeroOne (1) or DepthReversedZ (2).</summary>
+        [DllImport(Library)] public static extern int strata_set_host_target(IntPtr engine, uint framebuffer, int width, int height, int depthConvention);
+        /// <summary>ABI 1.26. Terrain closer than radius world units to the eye (horizontally, y up) is not drawn; 0 draws it all.</summary>
+        [DllImport(Library)] public static extern int strata_set_near_clip_ring(IntPtr engine, float radius);
         /// <summary>ABI 1.21. The light culling's numbers for the most recent end_frame.</summary>
         [DllImport(Library)] public static extern int strata_get_light_stats(IntPtr engine, StrataLightStats* stats);
         /// <summary>ABI 1.3. tile null removes the terrain.</summary>
