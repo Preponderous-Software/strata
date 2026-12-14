@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
@@ -138,6 +139,7 @@ bool allFinite(const float* values, size_t count) {
 }  // namespace
 
 Renderer::Renderer(rhi::GpuDevice& device, platform::Surface& surface) : device_(device), surface_(surface) {
+    if (const char* cull = std::getenv("STRATA_FRUSTUM_CULL")) cullEnabled_ = std::string(cull) != "0";
     const auto problems = validatePassOrder(framePasses(), frameInputs());
     if (!problems.empty()) {
         fail(STRATA_ERROR_INTERNAL, "invalid pass list: %s", problems.front().c_str());
@@ -1564,8 +1566,16 @@ void Renderer::drawTerrain() {
     ++stats_.draw_calls;
 }
 
+bool Renderer::culled(const Aabb& worldBox) {
+    if (!cullEnabled_ || !cullFrustum_.valid) return false;
+    ++cullStats_.meshes_considered;
+    if (frustumIntersectsAabb(cullFrustum_, worldBox)) return false;
+    ++cullStats_.meshes_culled;
+    return true;
+}
+
 void Renderer::drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pass) {
-    if (terrainIndexCount_ > 0) {
+    if (terrainIndexCount_ > 0 && !culled(terrainBounds_)) {
         device_.bindPipeline(terrainPipeline);
         drawTerrain();
     }
@@ -1585,6 +1595,7 @@ void Renderer::drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pas
             variant.cutout = entry.material.alpha_cutoff > 0.0f ? 1 : 0;  // ABI 1.20
             variant.instanced = entry.maxInstances > 0 ? 1 : 0;           // ABI 1.22
             if (variant.instanced && entry.instanceCount == 0) continue;
+            if (culled(transformBox(entry.model, variant.instanced ? entry.instanceBounds : entry.pick.bounds))) continue;
             if (opaque) {
                 variant.pass = kMeshOpaque;
                 variant.shading = unlit ? kShadingUnlit : litShading;
@@ -1657,10 +1668,13 @@ void Renderer::shadowPass(const Cascades& cascades) {
         device_.beginPass(pass);
         device_.bindPipeline(shadowPipeline_);
         device_.bindUniformBuffer(1, shadowUniforms_, index * shadowUniformStride_, sizeof(glm::mat4));
+        // Four texels of margin for filter taps and the normal offset.
+        cullFrustum_ = frustumFromViewProj(cascades.viewProj[index], 4.0f * cascades.texelWorld[index]);
         drawPrimitives(true);
         drawWorldMeshes(terrainShadowPipeline_, MeshPass::Shadow);
         device_.endPass();
     }
+    cullFrustum_ = Frustum{};
     stats_.shadow_cascades = cascades.count;
 }
 
@@ -1684,7 +1698,9 @@ void Renderer::opaquePass(int width, int height) {
     }
     drawPrimitives(false);
     const bool legacy = lighting_.mode == STRATA_LIGHTING_LEGACY;
+    cullFrustum_ = frustumFromViewProj(glm::make_mat4(camera_.projection) * glm::make_mat4(camera_.view));
     drawWorldMeshes(legacy ? terrainLegacyPipeline_ : terrainSunPipeline_, MeshPass::Opaque);
+    cullFrustum_ = Frustum{};
     device_.endPass();
 }
 
@@ -1768,6 +1784,7 @@ void Renderer::endFrame() {
         stats.instances += stats.instances_per_kind[kind];
     }
     stats_ = stats;
+    cullStats_ = CullStats{};
 
     int width = 0, height = 0;
     surface_.drawableSize(width, height);
