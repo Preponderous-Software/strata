@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+Frustum culling (no ABI change).
+
+- The opaque pass skips terrain and static meshes (instanced meshes by their
+  overall instance bounds) wholly outside the camera's four side planes, and
+  each shadow cascade skips those wholly outside its light volume (plus four
+  texels of margin). Near and far planes are not used, so every depth
+  convention and every shadow caster between the light and a cascade is kept;
+  images of scenes in view are unchanged. `STRATA_FRUSTUM_CULL=0` turns it
+  off. Primitives, point shadows and translucent meshes are not culled yet,
+  and there is no per-instance culling inside one instanced mesh.
+- Test: `test_frustum` (plane extraction, side tests, margin, orthographic
+  and reversed-Z, degenerate matrix).
+
 Hosting Strata inside another renderer (ABI 1.26, compatible;
 `STRATA_ABI_VERSION` stays 1).
 

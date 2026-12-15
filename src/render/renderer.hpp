@@ -16,6 +16,7 @@
 
 #include "platform/surface.hpp"
 #include "render/cascades.hpp"
+#include "render/frustum.hpp"
 #include "render/clusters.hpp"
 #include "render/overlay.hpp"
 #include "render/post_fx.hpp"
@@ -91,6 +92,16 @@ public:
     void endFrame();
 
     const StrataFrameStats& stats() const { return stats_; }
+    // Frustum culling (internal, not in the C ABI). Meshes and terrain wholly
+    // outside the camera's view (opaque pass) or a cascade's light volume
+    // (shadow passes) are not drawn. On by default; STRATA_FRUSTUM_CULL=0 in
+    // the environment, or setFrustumCulling(false), turns it off.
+    struct CullStats {
+        int32_t meshes_considered = 0;  // draw candidates tested, over all passes
+        int32_t meshes_culled = 0;      // of those, skipped
+    };
+    const CullStats& cullStats() const { return cullStats_; }
+    void setFrustumCulling(bool enabled) { cullEnabled_ = enabled; }
     void readPixels(std::vector<uint8_t>& rgbaTopDown, int& width, int& height);
     // ABI 1.9. The last frame's planar view distance per pixel, top row first;
     // +infinity where nothing was drawn. Offscreen (headless) targets only:
@@ -122,6 +133,7 @@ private:
     // with the variant of the mesh pipeline its flags and material ask for.
     // Shadow passes skip unlit meshes; the opaque pass draws them last.
     enum class MeshPass { Shadow, PointShadow, Opaque };
+    bool culled(const Aabb& worldBox);  // counts; false when culling is off or no frustum is set
     void drawWorldMeshes(rhi::PipelineHandle terrainPipeline, MeshPass pass);
 
     void writeMeshUniforms();
@@ -297,6 +309,9 @@ private:
     float outputExposure_ = 1.0f;
     StrataFrameDesc frame_{};
     StrataFrameStats stats_{};
+    CullStats cullStats_{};
+    bool cullEnabled_ = true;
+    Frustum cullFrustum_;  // the volume the current pass draws into; invalid culls nothing
     bool frameOpen_ = false;
     int itemsRejected_ = 0;
     int lastWidth_ = 0, lastHeight_ = 0;
