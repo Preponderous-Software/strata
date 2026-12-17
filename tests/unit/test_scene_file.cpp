@@ -627,6 +627,45 @@ TEST(scene_labels_add_an_anchor_to_text) {
     CHECK(l.text.value == "over there");
 }
 
+TEST(scene_labels_take_depth_test_with_or_without_shadow) {  // ABI 1.25
+    const Scene s = parsed(
+        "label 0 0 0 0 0 8 1 1 1 1 depth_test : hidden\n"
+        "label 0 0 0 0 0 8 1 1 1 1 shadow depth_test : both\n"
+        "label 0 0 0 0 0 8 1 1 1 1 depth_test shadow : either order\n"
+        "label 0 0 0 0 0 8 1 1 1 1 : plain\n");
+    REQUIRE(s.labels.size() == 4);
+    CHECK(s.labels[0].text.text.flags == STRATA_TEXT_DEPTH_TEST);
+    CHECK(s.labels[0].text.value == "hidden");
+    CHECK(s.labels[1].text.text.flags == (STRATA_TEXT_SHADOW | STRATA_TEXT_DEPTH_TEST));
+    CHECK(s.labels[2].text.text.flags == (STRATA_TEXT_SHADOW | STRATA_TEXT_DEPTH_TEST));
+    CHECK(s.labels[2].text.value == "either order");
+    CHECK(s.labels[3].text.text.flags == 0);
+}
+
+TEST(scene_output_options) {  // ABI 1.20
+    const Scene unset = parsed("size 4 4\n");
+    CHECK(!unset.hasOutput);
+    CHECK(unset.outputFlags == 0u);
+    CHECK_NEAR(unset.outputExposure, 1.0, kEps);
+
+    const Scene reinhard = parsed("output reinhard\n");
+    CHECK(reinhard.hasOutput);
+    CHECK(reinhard.outputFlags == STRATA_OUTPUT_TONEMAP_REINHARD);
+    CHECK_NEAR(reinhard.outputExposure, 1.0, kEps);
+
+    const Scene srgb = parsed("output srgb\n");
+    CHECK(srgb.outputFlags == STRATA_OUTPUT_SRGB);
+
+    // Options may come in any order; exposure alone leaves the flags at 0.
+    const Scene exposed = parsed("output exposure 0.5 reinhard srgb\n");
+    CHECK(exposed.outputFlags == (STRATA_OUTPUT_SRGB | STRATA_OUTPUT_TONEMAP_REINHARD));
+    CHECK_NEAR(exposed.outputExposure, 0.5, kEps);
+    const Scene exposureOnly = parsed("output exposure 2\n");
+    CHECK(exposureOnly.hasOutput);
+    CHECK(exposureOnly.outputFlags == 0u);
+    CHECK_NEAR(exposureOnly.outputExposure, 2.0, kEps);
+}
+
 TEST(scene_expectations_remember_their_lines) {
     const Scene s = parsed(
         "mesh 1 1 1\n"
@@ -695,6 +734,8 @@ TEST(scene_errors_name_the_line_and_what_was_wrong) {
         {"mesh_double_sided\n", 1, "'mesh_double_sided' before 'mesh'"},
         {"output\n", 1, "expected 'srgb', 'reinhard', 'aces' or 'exposure <e>' after 'output'"},
         {"output filmic\n", 1, "unknown output option 'filmic'"},
+        {"output exposure\n", 1, "expected exposure"},
+        {"output srgb exposure bright\n", 1, "expected exposure"},
         {"light_culling\n", 1, "expected 'none' or 'clustered' after 'light_culling'"},
         {"light_culling tiled\n", 1, "unknown light culling 'tiled'"},
         {"light_culling clustered now\n", 1, "unexpected 'now' at the end of the line"},
@@ -732,6 +773,10 @@ TEST(scene_errors_name_the_line_and_what_was_wrong) {
         {"point 0 0 0 1 0 1 1 1 1 big\n", 1, "expected 'soft', 'on_top' or nothing after the colour"},
         {"text 0 0 8 1 1 1 1 hello\n", 1, "expected ':' before the text"},
         {"text 0 0 8 1 1 1 1\n", 1, "expected ':' before the text"},
+        // depth_test is a world-text flag: screen text refuses it.
+        {"text 0 0 8 1 1 1 1 depth_test : x\n", 1, "expected ':' before the text"},
+        {"label 0 0 0 0 0 8 1 1 1 1 depth_test soft : x\n", 1, "expected ':' before the text"},
+        {"label 0 0 8 1 1 1 1 : x\n", 1, "expected colour"},
         {"include\n", 1, "expected file name"},
         // An optional field that is there must parse, and a number must parse whole.
         {"mesh 1 1 1\nexpect_ray 0 0 0 0 0 1 1 0 oops\n", 2, "expected a distance or nothing after the mesh"},
