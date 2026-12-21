@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+Scene files: `output` refuses at the line what the engine would refuse at
+render time (tools only; no ABI or pixel change).
+
+- `output reinhard aces` (or a second `output` line naming the other tonemap)
+  is a `file:line: at most one of 'reinhard' and 'aces'` error, and
+  `output exposure <e>` outside (0, 64] is a `file:line: exposure must be in
+  (0, 64] (got <e>)` error, instead of loading and then failing in
+  `strata_set_color_output` without a line number.
+- Test: new rows in `scene_errors_name_the_line_and_what_was_wrong` and
+  `scene_output_options`.
+
 Frustum culling (no ABI change).
 
 - The opaque pass skips terrain and static meshes (instanced meshes by their
