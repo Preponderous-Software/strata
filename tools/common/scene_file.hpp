@@ -77,7 +77,8 @@
 //   light spot <px py pz> <range> <dx dy dz> <r g b> <intensity> <inner_deg> <outer_deg> [shadow]
 //                                 (ABI 1.20: strata_set_spot_lights; shadow is STRATA_SPOT_LIGHT_CAST_SHADOWS)
 //   output [srgb] [reinhard|aces] [exposure <e>]
-//                                 (ABI 1.20: strata_set_color_output; at least one option)
+//                                 (ABI 1.20: strata_set_color_output; at least one option;
+//                                 at most one tonemap per scene; exposure in (0, 64])
 //   postfx bloom <threshold> <intensity> <radius>
 //   postfx ssao <radius> <strength>
 //   postfx vignette <strength> <radius>

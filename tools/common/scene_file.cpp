@@ -220,15 +220,27 @@ void parse(const std::string& path, Scene& scene, int depth) {
             else if (mode == "clustered") scene.lightCulling = STRATA_LIGHT_CULLING_CLUSTERED;
             else bad(where, "unknown light culling '" + mode + "'");
         } else if (word == "output") {
+            // Refuse here, at the line, what strata_set_color_output would
+            // refuse at render time: both tonemaps, or an exposure outside (0, 64].
+            const auto tonemap = [&](uint32_t flag, uint32_t other) {
+                if (scene.outputFlags & other) bad(where, "at most one of 'reinhard' and 'aces'");
+                scene.outputFlags |= flag;
+            };
             std::string option;
             bool any = false;
             while (in >> option) {
                 any = true;
                 if (option == "srgb") scene.outputFlags |= STRATA_OUTPUT_SRGB;
-                else if (option == "reinhard") scene.outputFlags |= STRATA_OUTPUT_TONEMAP_REINHARD;
-                else if (option == "aces") scene.outputFlags |= STRATA_OUTPUT_TONEMAP_ACES;
-                else if (option == "exposure") read(in, scene.outputExposure, where, "exposure");
-                else bad(where, "unknown output option '" + option + "'");
+                else if (option == "reinhard") tonemap(STRATA_OUTPUT_TONEMAP_REINHARD, STRATA_OUTPUT_TONEMAP_ACES);
+                else if (option == "aces") tonemap(STRATA_OUTPUT_TONEMAP_ACES, STRATA_OUTPUT_TONEMAP_REINHARD);
+                else if (option == "exposure") {
+                    read(in, scene.outputExposure, where, "exposure");
+                    if (!(scene.outputExposure > 0.0f && scene.outputExposure <= 64.0f)) {
+                        std::ostringstream got;
+                        got << scene.outputExposure;
+                        bad(where, "exposure must be in (0, 64] (got " + got.str() + ")");
+                    }
+                } else bad(where, "unknown output option '" + option + "'");
             }
             if (!any) bad(where, "expected 'srgb', 'reinhard', 'aces' or 'exposure <e>' after 'output'");
             scene.hasOutput = true;

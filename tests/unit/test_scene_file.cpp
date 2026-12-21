@@ -664,6 +664,11 @@ TEST(scene_output_options) {  // ABI 1.20
     CHECK(exposureOnly.hasOutput);
     CHECK(exposureOnly.outputFlags == 0u);
     CHECK_NEAR(exposureOnly.outputExposure, 2.0, kEps);
+
+    // The same tonemap twice is one flag; 64 is the largest exposure accepted.
+    const Scene twice = parsed("output aces\noutput aces exposure 64\n");
+    CHECK(twice.outputFlags == STRATA_OUTPUT_TONEMAP_ACES);
+    CHECK_NEAR(twice.outputExposure, 64.0, kEps);
 }
 
 TEST(scene_expectations_remember_their_lines) {
@@ -736,6 +741,12 @@ TEST(scene_errors_name_the_line_and_what_was_wrong) {
         {"output filmic\n", 1, "unknown output option 'filmic'"},
         {"output exposure\n", 1, "expected exposure"},
         {"output srgb exposure bright\n", 1, "expected exposure"},
+        {"output reinhard aces\n", 1, "at most one of 'reinhard' and 'aces'"},
+        {"output aces srgb reinhard\n", 1, "at most one of 'reinhard' and 'aces'"},
+        {"output reinhard\noutput aces\n", 2, "at most one of 'reinhard' and 'aces'"},
+        {"output exposure 0\n", 1, "exposure must be in (0, 64] (got 0)"},
+        {"output exposure -1\n", 1, "exposure must be in (0, 64] (got -1)"},
+        {"output srgb exposure 100\n", 1, "exposure must be in (0, 64] (got 100)"},
         {"light_culling\n", 1, "expected 'none' or 'clustered' after 'light_culling'"},
         {"light_culling tiled\n", 1, "unknown light culling 'tiled'"},
         {"light_culling clustered now\n", 1, "unexpected 'now' at the end of the line"},
