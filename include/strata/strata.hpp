@@ -72,6 +72,15 @@ public:
     void drawableSize(int32_t& width, int32_t& height) const;
     void resize(int32_t width, int32_t height);
 
+    // ABI 1.28. See strata_supports and "the simple renderer" in strata.h. The
+    // last four throw UNSUPPORTED under OpenGL.
+    bool supports(int32_t feature) const;
+    void setIndexedTarget(uint8_t* pixels, size_t capacityBytes, int32_t strideBytes);
+    void setTriangleOutput(StrataTriangleOutput output, void* user);
+    void indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes);
+    void indexedPalette(uint8_t rgb[768]) const;
+    void rasterCounts(uint32_t counts[4]) const;
+
     void setCamera(const StrataCamera& camera);
     void setLighting(const StrataLighting& lighting);
     // ABI 1.6. Places the sun (a vector towards it, world space); nullptr goes
@@ -180,6 +189,7 @@ public:
 
 private:
     explicit Engine(std::unique_ptr<Impl> impl);
+    static std::unique_ptr<Engine> finish(std::unique_ptr<Impl> impl);  // hooks up the drive channel
     std::unique_ptr<Impl> impl_;
 };
 

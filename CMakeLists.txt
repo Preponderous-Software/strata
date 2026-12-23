@@ -17,6 +17,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# ABI 1.28. Only the simple renderer (src/render/simple), for machines with no
+# OpenGL: no glad, SDL, EGL or stb, no exceptions, no RTTI, one thread. It
+# builds the library strata_simple and examples/village-day-simple and nothing
+# else. See ARCHITECTURE.md.
+option(STRATA_SIMPLE_ONLY "Build only the shader-free renderer" OFF)
+
 option(STRATA_BUILD_TESTS "Build the unit tests" ON)
 option(STRATA_BUILD_TOOLS "Build strata-golden and strata-imgcmp" ON)
 option(STRATA_WITH_SDL "Build the SDL3 window surface" ON)
@@ -69,8 +75,41 @@ if(MSVC)
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+# ---------------------------------------------------------------- shader-free
+# What the simple renderer is made of, in both builds. A STRATA_SIMPLE_ONLY
+# build compiles exactly these and render/simple/capi.cpp.
+set(STRATA_SIMPLE_SOURCES
+    src/capi_common.cpp
+    src/struct_layout.cpp
+    src/render/sun.cpp
+    src/render/frustum.cpp
+    src/render/scene_math.cpp
+    src/render/simple/fill.cpp
+    src/render/simple/core.cpp
+    src/render/simple/shapes.cpp
+    src/render/simple/shadows.cpp)
+
+if(STRATA_SIMPLE_ONLY)
+    set(STRATA_WITH_SDL OFF)  # nothing to fetch but glm
+endif()
 include(StrataDependencies)
 include(StrataWarnings)
+
+if(STRATA_SIMPLE_ONLY)
+    add_library(strata_simple STATIC ${STRATA_SIMPLE_SOURCES} src/render/simple/capi.cpp)
+    target_include_directories(strata_simple PUBLIC include PRIVATE src)
+    target_compile_definitions(strata_simple
+        PUBLIC STRATA_SIMPLE_ONLY STRATA_STATIC
+        PRIVATE STRATA_BUILDING_LIBRARY STRATA_VERSION_STRING="${PROJECT_VERSION}")
+    target_link_libraries(strata_simple PRIVATE strata::glm)
+    if(NOT MSVC)
+        target_compile_options(strata_simple PUBLIC -fno-exceptions -fno-rtti)
+        target_compile_options(strata_simple PRIVATE -Wdouble-promotion)
+    endif()
+    strata_set_warnings(strata_simple)
+    add_subdirectory(examples/village-day-simple)
+    return()
+endif()
 
 if(STRATA_SANITIZE AND NOT MSVC)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -100,6 +139,19 @@ target_include_directories(strata_image
 strata_set_warnings(strata_image)
 
 # ---------------------------------------------------------------- engine
+# What the shader-free renderer is made of, in both builds. A STRATA_SIMPLE_ONLY
+# build compiles exactly these (plus render/simple/capi.cpp).
+set(STRATA_SIMPLE_SOURCES
+    src/capi_common.cpp
+    src/struct_layout.cpp
+    src/render/sun.cpp
+    src/render/frustum.cpp
+    src/render/scene_math.cpp
+    src/render/simple/fill.cpp
+    src/render/simple/core.cpp
+    src/render/simple/shapes.cpp
+    src/render/simple/shadows.cpp)
+
 set(STRATA_ENGINE_SOURCES
     src/core/log.cpp
     src/core/error.cpp
@@ -115,9 +167,7 @@ set(STRATA_ENGINE_SOURCES
     src/rhi/glsl_es.cpp
     src/render/primitive_mesh.cpp
     src/render/cascades.cpp
-    src/render/frustum.cpp
     src/render/clusters.cpp
-    src/render/sun.cpp
     src/render/lights.cpp
     src/render/terrain_mesh.cpp
     src/render/static_mesh.cpp
@@ -127,6 +177,9 @@ set(STRATA_ENGINE_SOURCES
     src/render/pass_list.cpp
     src/render/overlay.cpp
     src/render/renderer.cpp
+    src/render/renderer_interface.cpp
+    src/render/simple/adapter.cpp
+    ${STRATA_SIMPLE_SOURCES}
     src/engine.cpp
     src/capi.cpp)
 if(NOT EMSCRIPTEN)
@@ -318,6 +371,10 @@ if(STRATA_BUILD_EXAMPLES AND STRATA_BUILD_TOOLS AND STRATA_WITH_SDL)
         set_property(TARGET strata-village-day APPEND PROPERTY LINK_DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/village-day/shell.html")
     endif()
+endif()
+
+if(STRATA_BUILD_EXAMPLES AND NOT EMSCRIPTEN)
+    add_subdirectory(examples/village-day-simple)
 endif()
 
 # ---------------------------------------------------------------- tests

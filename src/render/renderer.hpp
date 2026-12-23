@@ -1,4 +1,4 @@
-// The renderer: BN's primitives through the fixed pass list in pass_list.cpp
+// The OpenGL renderer: BN's primitives through the fixed pass list in pass_list.cpp
 // (shadow, point_shadow, opaque, sky, translucent, overlay, text, readback),
 // drawn with GpuDevice only.
 #pragma once
@@ -20,6 +20,7 @@
 #include "render/clusters.hpp"
 #include "render/overlay.hpp"
 #include "render/post_fx.hpp"
+#include "render/renderer_interface.hpp"
 #include "render/ray_pick.hpp"
 #include "render/terrain_mesh.hpp"
 #include "render/sun.hpp"
@@ -28,70 +29,70 @@
 
 namespace strata::render {
 
-class Renderer {
+class Renderer : public IRenderer {
 public:
     Renderer(rhi::GpuDevice& device, platform::Surface& surface);
-    ~Renderer();
+    ~Renderer() override;
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void setCamera(const StrataCamera& camera);
-    void setLighting(const StrataLighting& lighting);
+    void setCamera(const StrataCamera& camera) override;
+    void setLighting(const StrataLighting& lighting) override;
     // ABI 1.6. Unit vector towards the sun for STRATA_LIGHTING_SUN, used
     // instead of time_of_day and latitude; nullptr goes back to them.
-    void setSunDirection(const float* toSun);
+    void setSunDirection(const float* toSun) override;
     // ABI 1.16. Ambient tint and lift (SUN and SPACE) and the key light's
     // intensity and tint (SUN); nullptr means the default (1s, or 0s for the
     // lift). They stay across setLighting.
-    void setAmbient(const float* tint, const float* lift);
-    void setSunIntensity(float intensity, const float* tint);
-    void setPointLights(const StrataPointLight* lights, size_t count);
-    void setSpotLights(const StrataSpotLight* lights, size_t count);  // ABI 1.20
-    void setColorOutput(uint32_t flags, float exposure);              // ABI 1.20
-    void setPostFx(const StrataPostFx* fx);                           // ABI 1.27
+    void setAmbient(const float* tint, const float* lift) override;
+    void setSunIntensity(float intensity, const float* tint) override;
+    void setPointLights(const StrataPointLight* lights, size_t count) override;
+    void setSpotLights(const StrataSpotLight* lights, size_t count) override;  // ABI 1.20
+    void setColorOutput(uint32_t flags, float exposure) override;              // ABI 1.20
+    void setPostFx(const StrataPostFx* fx) override;                           // ABI 1.27
     // ABI 1.21: STRATA_LIGHT_CULLING_*. Back to NONE with more lights set
     // than it allows throws INVALID_STATE.
-    void setLightCulling(int32_t mode);
-    void setOverlayOrder(int32_t order);  // ABI 1.24
+    void setLightCulling(int32_t mode) override;
+    void setOverlayOrder(int32_t order) override;  // ABI 1.24
     // ABI 1.26. Host-context surfaces only.
-    void setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention);
-    void setNearClipRing(float radius);
-    const StrataLightStats& lightStats() const { return lightStats_; }  // ABI 1.21
-    void setTerrain(const StrataTerrainTile* tile);
-    uint32_t addMesh(const StrataMesh& mesh);
-    uint32_t addTexturedMesh(const StrataTexturedMesh& mesh);  // ABI 1.7
-    void setMeshTransform(uint32_t id, const float* model);    // ABI 1.7; nullptr = identity
-    void setMeshVisible(uint32_t id, bool visible);            // ABI 1.19
-    void setMeshMaterial(uint32_t id, const StrataMaterial* material);  // ABI 1.20; nullptr = default
+    void setHostTarget(uint32_t framebuffer, int32_t width, int32_t height, int32_t depthConvention) override;
+    void setNearClipRing(float radius) override;
+    const StrataLightStats& lightStats() const override { return lightStats_; }  // ABI 1.21
+    void setTerrain(const StrataTerrainTile* tile) override;
+    uint32_t addMesh(const StrataMesh& mesh) override;
+    uint32_t addTexturedMesh(const StrataTexturedMesh& mesh) override;  // ABI 1.7
+    void setMeshTransform(uint32_t id, const float* model) override;    // ABI 1.7; nullptr = identity
+    void setMeshVisible(uint32_t id, bool visible) override;            // ABI 1.19
+    void setMeshMaterial(uint32_t id, const StrataMaterial* material) override;  // ABI 1.20; nullptr = default
     // ABI 1.22: one mesh drawn once per instance, in one draw call a pass.
-    uint32_t addInstancedMesh(const StrataTexturedMesh& mesh, uint32_t maxInstances);
-    void setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count);
-    void removeMesh(uint32_t id);
-    void clearMeshes();
+    uint32_t addInstancedMesh(const StrataTexturedMesh& mesh, uint32_t maxInstances) override;
+    void setMeshInstances(uint32_t id, const StrataMeshInstance* instances, uint32_t count) override;
+    void removeMesh(uint32_t id) override;
+    void clearMeshes() override;
     // ABI 1.7.
-    uint32_t createTexture(int32_t width, int32_t height, const uint8_t* rgba, uint32_t flags);
-    void destroyTexture(uint32_t id);
+    uint32_t createTexture(int32_t width, int32_t height, const uint8_t* rgba, uint32_t flags) override;
+    void destroyTexture(uint32_t id) override;
     // ABI 1.8.
-    void updateTexture(uint32_t id, int32_t x, int32_t y, int32_t width, int32_t height, const uint8_t* rgba);
+    void updateTexture(uint32_t id, int32_t x, int32_t y, int32_t width, int32_t height, const uint8_t* rgba) override;
     // ABI 1.25: whether the terrain or an opaque mesh hides `anchor` from the camera.
     bool anchorOccluded(const float anchor[3]) const;
-    StrataRayHit raycastMeshes(const float* origin, const float* direction, float maxDistance) const;
+    StrataRayHit raycastMeshes(const float* origin, const float* direction, float maxDistance) const override;
 
-    void beginFrame(const StrataFrameDesc& desc);
-    void submit(const StrataRenderItem* items, size_t count);
-    void submitLines(const StrataLineVertex* vertices, size_t count);
-    void submitPoints(const StrataPoint* points, size_t count);
-    void submitText(const StrataText* texts, size_t count);
-    void submitWorldText(const StrataText* texts, const float* anchors, size_t count);  // ABI 1.14
+    void beginFrame(const StrataFrameDesc& desc) override;
+    void submit(const StrataRenderItem* items, size_t count) override;
+    void submitLines(const StrataLineVertex* vertices, size_t count) override;
+    void submitPoints(const StrataPoint* points, size_t count) override;
+    void submitText(const StrataText* texts, size_t count) override;
+    void submitWorldText(const StrataText* texts, const float* anchors, size_t count) override;  // ABI 1.14
     // ABI 1.14: with the current camera onto a width x height drawable.
-    bool projectPoint(const float world[3], int width, int height, float outPixels[2], float* outDepth) const;
-    void submitLines(const StrataLineVertex* vertices, size_t count, uint32_t flags);  // ABI 1.11
-    void submitRects(const StrataRect* rects, size_t count);                          // ABI 1.11
-    void submitWideLines(const StrataWideLineVertex* vertices, size_t count, uint32_t flags);  // ABI 1.13
-    void endFrame();
+    bool projectPoint(const float world[3], int width, int height, float outPixels[2], float* outDepth) const override;
+    void submitLines(const StrataLineVertex* vertices, size_t count, uint32_t flags) override;  // ABI 1.11
+    void submitRects(const StrataRect* rects, size_t count) override;                          // ABI 1.11
+    void submitWideLines(const StrataWideLineVertex* vertices, size_t count, uint32_t flags) override;  // ABI 1.13
+    void endFrame() override;
 
-    const StrataFrameStats& stats() const { return stats_; }
+    const StrataFrameStats& stats() const override { return stats_; }
     // Frustum culling (internal, not in the C ABI). Meshes and terrain wholly
     // outside the camera's view (opaque pass) or a cascade's light volume
     // (shadow passes) are not drawn. On by default; STRATA_FRUSTUM_CULL=0 in
@@ -102,11 +103,11 @@ public:
     };
     const CullStats& cullStats() const { return cullStats_; }
     void setFrustumCulling(bool enabled) { cullEnabled_ = enabled; }
-    void readPixels(std::vector<uint8_t>& rgbaTopDown, int& width, int& height);
+    void readPixels(std::vector<uint8_t>& rgbaTopDown, int& width, int& height) override;
     // ABI 1.9. The last frame's planar view distance per pixel, top row first;
     // +infinity where nothing was drawn. Offscreen (headless) targets only:
     // throws UNSUPPORTED on a window or host context.
-    void readDepth(std::vector<float>& depthTopDown, int& width, int& height);
+    void readDepth(std::vector<float>& depthTopDown, int& width, int& height) override;
 
     static void validateCamera(const StrataCamera& camera);
     static void validateLighting(const StrataLighting& lighting);

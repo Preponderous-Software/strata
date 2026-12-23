@@ -9,12 +9,17 @@ namespace Strata.Interop {
 
     public static class StrataAbi {
         public const uint Version = 1;
-        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring, 1.27 screen-space post effects.</summary>
-        public const uint Minor = 27;
+        /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring, 1.27 screen-space post effects, 1.28 the shader-free renderer and its indexed picture.</summary>
+        public const uint Minor = 28;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
-            FlagNoHostState = 1u << 4;  // ABI 1.18
+            FlagNoHostState = 1u << 4,  // ABI 1.18
+            FlagSimpleRenderer = 1u << 5;  // ABI 1.28
+        /// <summary>ABI 1.28: strata_supports.</summary>
+        public const int FeaturePrimitives = 0, FeatureSunShadows = 1, FeatureSkyAndFog = 2, FeatureTerrain = 3, FeatureMeshes = 4,
+            FeatureTextures = 5, FeatureLocalLights = 6, FeatureOverlays = 7, FeaturePostEffects = 8, FeatureDepthReadback = 9,
+            FeatureIndexedPicture = 10, FeatureCount = 11;
         public const int LightingLegacy = 0, LightingSun = 1;
         public const int LightingSpace = 2;  // ABI 1.5
         public const uint ClearColor = 1u << 0, ClearDepth = 1u << 1, ClearSky = 1u << 2;
@@ -418,6 +423,18 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_near_clip_ring(IntPtr engine, float radius);
         /// <summary>ABI 1.27. Bloom, SSAO and vignette (PostFx* flags); null or flags 0 turns them all off.</summary>
         [DllImport(Library)] public static extern int strata_set_post_fx(IntPtr engine, StrataPostFx* fx);
+        /// <summary>ABI 1.28. 1 if the engine's renderer has the Feature*, else 0.</summary>
+        [DllImport(Library)] public static extern int strata_supports(IntPtr engine, int feature);
+        /// <summary>ABI 1.28, shader-free renderer only. Draw the indexed picture into the host's memory (4-byte aligned); null goes back to the engine's.</summary>
+        [DllImport(Library)] public static extern int strata_set_indexed_target(IntPtr engine, byte* pixels, int capacityBytes, int strideBytes);
+        /// <summary>ABI 1.28, shader-free renderer only. output is a cdecl void(void* user, const StrataScreenTriangle* list, int count) that draws every frame's triangles; zero goes back to the picture.</summary>
+        [DllImport(Library)] public static extern int strata_set_triangle_output(IntPtr engine, IntPtr output, void* user);
+        /// <summary>ABI 1.28. The last frame's one-byte-a-dot picture.</summary>
+        [DllImport(Library)] public static extern int strata_get_indexed_picture(IntPtr engine, byte** pixels, int* width, int* height, int* strideBytes);
+        /// <summary>ABI 1.28. 256 RGB triples; capacityBytes at least 768.</summary>
+        [DllImport(Library)] public static extern int strata_get_indexed_palette(IntPtr engine, byte* rgb, int capacityBytes);
+        /// <summary>ABI 1.28. Polygons, spans, word stores and byte stores of the last frame (4 values).</summary>
+        [DllImport(Library)] public static extern int strata_get_raster_counts(IntPtr engine, uint* counts);
         /// <summary>ABI 1.21. The light culling's numbers for the most recent end_frame.</summary>
         [DllImport(Library)] public static extern int strata_get_light_stats(IntPtr engine, StrataLightStats* stats);
         /// <summary>ABI 1.3. tile null removes the terrain.</summary>

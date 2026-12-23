@@ -57,6 +57,9 @@
 #pragma GCC poison STRATA_DEPTH_REVERSED_Z
 // ABI 1.27
 #pragma GCC poison StrataPostFx strata_set_post_fx
+// ABI 1.28
+#pragma GCC poison STRATA_FLAG_SIMPLE_RENDERER strata_supports strata_set_indexed_target strata_get_indexed_picture
+#pragma GCC poison strata_get_indexed_palette strata_get_raster_counts strata_set_triangle_output
 #pragma GCC poison STRATA_STRUCT_POST_FX
 // ABI 1.25
 #pragma GCC poison STRATA_TEXT_DEPTH_TEST

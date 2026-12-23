@@ -29,6 +29,7 @@ add_executable(strata-unit-tests
     test_kit_camera.cpp
     test_grid_relay.cpp
     test_scene_file.cpp
+    test_simple_renderer.cpp
     # Compiled in rather than linked: the strata_scene library exists only with
     # STRATA_BUILD_TOOLS, and it links the shared strata, not strata_static.
     ${PROJECT_SOURCE_DIR}/tools/common/scene_file.cpp
@@ -41,6 +42,8 @@ add_executable(strata-unit-tests
     ${PROJECT_SOURCE_DIR}/tools/strata-golden/adapters/png_file_sink.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(strata-unit-tests PRIVATE strata_static Threads::Threads)
+# test_simple_renderer.cpp reads scenes and goldens from the source tree.
+target_compile_definitions(strata-unit-tests PRIVATE STRATA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # test_kit_lights.cpp and test_kit_camera.cpp include the web kit's header
 # (without STRATA_KIT_MAIN), test_grid_relay.cpp the grid relay's;
 # test_scene_file.cpp includes the scene format's.

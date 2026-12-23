@@ -107,3 +107,10 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
 Bless from the CI environment's Mesa, not a different local one. The simplest
 route is to download the CI run's `golden-out` artifact and commit its
 `.actual.png` as the new golden.
+
+## The shader-free renderer's goldens
+
+`tests/golden/<scene>/simple.png` are drawn by the shader-free renderer and
+checked by `strata-unit-tests` (no GPU). After a change meant to move pixels,
+rewrite them with `STRATA_UPDATE_SIMPLE_GOLDENS=1 build/tests/unit/strata-unit-tests`
+and show the before and after, as for any golden.
