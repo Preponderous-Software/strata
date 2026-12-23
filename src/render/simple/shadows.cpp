@@ -58,6 +58,7 @@ bool Core::shadowsNow() const {
 
 // Anything that does not rise clear of the ground casts nothing.
 bool Core::casts(const StrataRenderItem& item) const {
+    if (made(item)) return false;
     const bool tall = item.kind == STRATA_PRIMITIVE_CYLINDER || item.kind == STRATA_PRIMITIVE_CAPSULE;
     return item.position[1] + std::fabs(item.scale[1]) * (tall ? 1.0f : 0.5f) > groundY_ + 0.3f;
 }
@@ -172,7 +173,7 @@ void Core::drawShadow(const glm::vec2* outline, int size, const glm::vec3& shado
     auto on = [&](Ground& g) {
         glm::vec2 piece[kMaxPolygon];
         const int count = onGround(g.box, outline, size, lo, hi, piece);
-        if (count == 0) return;
+        if (count == 0 || made(items_[g.item])) return;
         glm::vec3 clips[kMaxPolygon];
         for (int i = 0; i < count; ++i) clips[i] = clip(glm::vec3(piece[i].x, g.box.max.y, piece[i].y));
         if (!g.shadowReady) {

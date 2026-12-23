@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 29
+ABI_MINOR = 30
 
 # ---------------------------------------------------------------- status
 
@@ -62,6 +62,7 @@ FLAG_HIDDEN_WINDOW = 1 << 2
 FLAG_GPU_TIMING = 1 << 3
 FLAG_NO_HOST_STATE = 1 << 4  # ABI 1.18
 FLAG_SIMPLE_RENDERER = 1 << 5  # ABI 1.28
+FLAG_SIMPLE_NIGHT = 1 << 6  # ABI 1.30
 # ABI 1.28: strata_supports.
 FEATURE_PRIMITIVES = 0
 FEATURE_SUN_SHADOWS = 1

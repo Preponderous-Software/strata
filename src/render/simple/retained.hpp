@@ -19,6 +19,12 @@ namespace strata::render::simple {
 inline constexpr uint8_t kCubeFaces[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
                                              {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
 
+// The most objects a frame's points and lines are written as.
+inline constexpr uint32_t kOverlayObjects = 8;
+
+// A lamp that reaches this far lights everything much the same wherever it is.
+inline constexpr float kFarLamp = 32.0f;
+
 // An entry of the order list as it is worked out; its place in the scene
 // memory is looked up when the list is written.
 struct SceneEntry {
@@ -98,6 +104,18 @@ struct RetainedScene {
     bool shadowsAll = false;
     glm::vec3 sun{0.0f};   // as the frame before had it
     bool failed = false;
+    // Items that change frame after frame: when each last did (0 never), and
+    // how often since the order was started.
+    std::vector<uint32_t> changedAt;
+    uint32_t stale = 0;
+    // Near a lamp, what is to be lit again in each slot, and the list being lit.
+    std::vector<uint32_t> relight[2];
+    const std::vector<uint32_t>* only = nullptr;
+    // The lights of what is unlit and of the parts' faces; the points and lines.
+    uint32_t white = 0, partBase = 0;
+    uint32_t overlayAt[2] = {0, 0};
+    uint32_t discAt[2] = {0, 0};  // the ground's discs (night.cpp)
+    size_t terrainWords = 0;       // of groundWords, the terrain's
     // What the sky and the lights were worked out from, counted, and what each
     // slot holds.
     uint32_t meshes = 0;  // the ones any object uses, a bit each

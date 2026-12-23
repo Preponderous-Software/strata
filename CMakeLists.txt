@@ -89,7 +89,10 @@ set(STRATA_SIMPLE_SOURCES
     src/render/simple/shapes.cpp
     src/render/simple/shadows.cpp
     src/render/simple/retained.cpp
-    src/render/simple/lamps.cpp)
+    src/render/simple/lamps.cpp
+    src/render/simple/scenery.cpp
+    src/render/simple/night.cpp
+    src/render/simple/parts.cpp)
 
 if(STRATA_SIMPLE_ONLY)
     set(STRATA_WITH_SDL OFF)  # nothing to fetch but glm
@@ -98,7 +101,8 @@ include(StrataDependencies)
 include(StrataWarnings)
 
 if(STRATA_SIMPLE_ONLY)
-    add_library(strata_simple STATIC ${STRATA_SIMPLE_SOURCES} src/render/simple/capi.cpp)
+    add_library(strata_simple STATIC ${STRATA_SIMPLE_SOURCES} src/render/simple/capi.cpp
+                src/render/simple/cpp_api.cpp)
     target_include_directories(strata_simple PUBLIC include PRIVATE src)
     target_compile_definitions(strata_simple
         PUBLIC STRATA_SIMPLE_ONLY STRATA_STATIC

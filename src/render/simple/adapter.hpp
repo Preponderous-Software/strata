@@ -11,6 +11,6 @@ namespace strata::render::simple {
 
 std::unique_ptr<platform::Surface> createMemorySurface(int width, int height);
 // The surface gives the picture's size at each frame and must outlive it.
-std::unique_ptr<IRenderer> createSimpleRenderer(platform::Surface& surface);
+std::unique_ptr<IRenderer> createSimpleRenderer(platform::Surface& surface, bool night);
 
 }  // namespace strata::render::simple

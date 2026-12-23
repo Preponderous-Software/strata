@@ -59,13 +59,14 @@ uint32_t packColor(float r, float g, float b) {
     return byte(r) << 16 | byte(g) << 8 | byte(b);
 }
 
-void writePalette(uint8_t rgb[768]) {
+void writePalette(uint8_t rgb[768], bool night) {
     std::memset(rgb, 0, 768);
     for (int i = 0; i < kColorCount; ++i) {
         uint8_t* entry = rgb + 3 * (kFirstColor + i);
-        entry[0] = static_cast<uint8_t>((i / 25) * 255 / 4);
-        entry[1] = static_cast<uint8_t>((i / 5 % 5) * 255 / 4);
-        entry[2] = static_cast<uint8_t>((i % 5) * 255 / 4);
+        const int level[3] = {i / 25, i / 5 % 5, i % 5};
+        for (int k = 0; k < 3; ++k) {
+            entry[k] = static_cast<uint8_t>(night ? level[k] * level[k] * 255 / 16 : level[k] * 255 / 4);
+        }
     }
 }
 

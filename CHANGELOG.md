@@ -1,6 +1,23 @@
 # Changelog
 
 ## Unreleased
+Meshes, terrain, points and lines in the simple renderer (ABI 1.30, compatible).
+
+- `strata_add_mesh`, `strata_add_textured_mesh` (no texture), the mesh
+  transform, visibility and removal calls and `strata_set_terrain` work: flat
+  faces of one colour, large meshes cut by place and terrain drawn coarser;
+  unlit meshes unlit, translucent ones solid and paler. No mesh casts a shadow.
+- `strata_submit_points` and `strata_submit_lines` work: small faces over
+  everything, soft points as rings of dots, faint ones left out.
+- `STRATA_FLAG_SIMPLE_NIGHT`: a palette with far more dark shades, and lamps as
+  round patches of light on the terrain. Off unless asked for.
+- `strata_solar_position` works in a `STRATA_SIMPLE_ONLY` build.
+- A `STRATA_SIMPLE_ONLY` build has the `strata::Engine` of `strata.hpp` too,
+  without exceptions.
+- Items and lamps that change frame after frame no longer cost a whole scene:
+  the painter's order catches up over a few frames, and moving lamps light
+  meshes and terrain a few parts a frame.
+
 A scene kept by the host's chip (ABI 1.29, compatible).
 
 - `strata_set_point_lights` works in the simple renderer: faces near a light are
