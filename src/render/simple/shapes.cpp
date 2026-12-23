@@ -202,6 +202,10 @@ void Core::drawMesh(const StrataRenderItem& item, Mesh& mesh) {
 }
 
 void Core::drawItem(const StrataRenderItem& item, const Object& object) {
+    if (made(item)) {
+        drawPart(item);
+        return;
+    }
     // Fewer faces for what is small on screen.
     const float size = std::max(object.x1 - object.x0, object.y1 - object.y0);
     const int lod = size < 14.0f ? 0 : size < 60.0f ? 1 : 2;

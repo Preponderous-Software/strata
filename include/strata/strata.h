@@ -129,9 +129,11 @@
  *        also hand its triangles to a host that has hardware for them
  *        (StrataScreenTriangle, strata_set_triangle_output)
  *   1.29 a host whose chip keeps the whole scene (StrataSceneOutput,
- *        strata_set_scene_output); the simple renderer draws point lights */
+ *        strata_set_scene_output); the simple renderer draws point lights
+ *   1.30 STRATA_FLAG_SIMPLE_NIGHT; the simple renderer draws meshes without
+ *        textures, the terrain, points and lines */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 29u
+#define STRATA_ABI_MINOR 30u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -224,7 +226,14 @@ enum {
        strata_abi_minor() >= 28 first: an older library ignores the flag and
        uses OpenGL. A library built with STRATA_SIMPLE_ONLY has no other
        renderer and requires it. */
-    STRATA_FLAG_SIMPLE_RENDERER = 1u << 5
+    STRATA_FLAG_SIMPLE_RENDERER = 1u << 5,
+    /* ABI 1.30. With STRATA_FLAG_SIMPLE_RENDERER, for scenes at night: the palette's
+       five levels are (n / 4) squared of full instead of even steps (colours
+       come out as before, with far more dark shades), and on a terrain the
+       point lights of a range under 32 and the large soft points are drawn as
+       round patches of light on the ground. strata_get_indexed_palette gives
+       the palette in use. */
+    STRATA_FLAG_SIMPLE_NIGHT = 1u << 6
 };
 
 /* Resolves a GL entry point by name for STRATA_SURFACE_HOST_CONTEXT. Called
@@ -1358,7 +1367,12 @@ STRATA_API StrataStatus strata_save_screenshot_png(StrataEngine* engine, const c
 /* ABI 1.28. STRATA_FLAG_SIMPLE_RENDERER draws on the processor, for machines
  * with no shaders: the primitives, the camera, LEGACY and SUN lighting, the sky
  * (one colour a row), distance fog (per face) and the sun's shadows on the flat
- * ground boxes, flat shaded. Its picture is one byte a dot: colour numbers 128
+ * ground boxes, flat shaded. Also, since ABI 1.30: meshes without textures and
+ * the terrain tile as faces of one colour each (translucent ones solid and
+ * paler; no shadows), and points and lines as small faces drawn over
+ * everything, glows as rings of dots, the faintest left out. Point lights that
+ * move from frame to frame light meshes and terrain, and in a scene output
+ * those only. Its picture is one byte a dot: colour numbers 128
  * to 252 are a 5x5x5 cube (128 + 25r + 5g + b, level n being n * 255 / 4),
  * blended by a repeating 4x4 dot pattern. strata_read_pixels_rgba8 and
  * strata_save_screenshot_png work on it too (the latter not under

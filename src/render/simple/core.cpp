@@ -137,6 +137,8 @@ StrataStatus Core::beginFrame(const StrataFrameDesc& desc) {
     if (frameOpen_) return refuse(STRATA_ERROR_INVALID_STATE, "begin_frame called twice without end_frame");
     frame_ = desc;
     frameOpen_ = true;
+    points_.clear();
+    lines_.clear();
     submitted_ = 0;
     handedOver_ = false;
     stats_ = StrataFrameStats{};
@@ -179,13 +181,14 @@ StrataStatus Core::endFrame() {
     if (!frameOpen_) return refuse(STRATA_ERROR_INVALID_STATE, "end_frame called without begin_frame");
     frameOpen_ = false;
     canvas_.counts = FillCounts{};
-    if (!handedOver_ && scene_.on && scene_.host.keep_items != 0) submitted_ = items_.size();
-    if (submitted_ != items_.size()) {
-        items_.resize(submitted_);
-        itemsChanged_ = true;
-    }
+    if (!handedOver_ && scene_.on && scene_.host.keep_items != 0) submitted_ = users_;
+    if (submitted_ != users_) itemsChanged_ = true;
+    users_ = submitted_;
+    syncParts();
     if (width_ <= 0 || height_ <= 0) return STRATA_OK;
     prepareFrame();
+    buildOverlay();
+    buildDiscs();
     if (scene_.on) return sceneFrame();
     scene_.known = false;
     // What follows takes the lists a half-made order is in.
@@ -197,6 +200,7 @@ StrataStatus Core::endFrame() {
     drawShadows();
     drawPools();
     drawObjects();
+    drawOverlay();
     if (canvas_.hasOutput()) canvas_.flush();
     stats_.draw_calls = static_cast<int32_t>(canvas_.counts.polygons);
     return STRATA_OK;
@@ -256,7 +260,8 @@ void Core::drawSky() {
     const bool sky = sun_ && (frame_.clear_flags & STRATA_CLEAR_SKY) != 0;
     if (!sky) {
         if ((frame_.clear_flags & STRATA_CLEAR_COLOR) == 0) return;
-        const float* c = frame_.clear_color;
+        const glm::vec3 t = tone(glm::vec3(frame_.clear_color[0], frame_.clear_color[1], frame_.clear_color[2]));
+        const float c[3] = {t.x, t.y, t.z};
         if (canvas_.hasOutput()) {
             const uint32_t color = packColor(c[0], c[1], c[2]);
             canvas_.band(0, height_, color, color);
@@ -299,9 +304,8 @@ glm::vec3 Core::skyAt(float y) const {
     const float at = std::sqrt(std::min(std::max(dirY, 0.0f), 1.0f)) * static_cast<float>(kSkySteps);
     const int step = static_cast<int>(at);
     const float curve = skyCurve_[step] + (skyCurve_[step + 1] - skyCurve_[step]) * (at - static_cast<float>(step));
-    return dirY >= 0.0f
-                                ? glm::mix(sky_.horizon, sky_.zenith, curve)
-                                : glm::mix(sky_.horizon, sky_.groundAmbient, std::min(-dirY * 3.0f, 1.0f));
+    return tone(dirY >= 0.0f ? glm::mix(sky_.horizon, sky_.zenith, curve)
+                             : glm::mix(sky_.horizon, sky_.groundAmbient, std::min(-dirY * 3.0f, 1.0f)));
 }
 
 glm::vec3 Core::lightOn(const glm::vec3& normal, float shadow) const {
@@ -324,8 +328,8 @@ float Core::fogAmount(const glm::vec3& at) const {
 }
 
 Pattern Core::shade(const glm::vec3& color, const glm::vec3& light, float fog) const {
-    glm::vec3 c = color * light;
-    if (fog > 0.0f) c += (sky_.fogColor - c) * fog;
+    glm::vec3 c = tone(color * light);
+    if (fog > 0.0f) c += (tone(sky_.fogColor) - c) * fog;
     if (canvas_.hasOutput()) return {{packColor(c.x, c.y, c.z), 0, 0, 0}};
     return colors_.pattern(c.x, c.y, c.z);
 }
@@ -472,6 +476,7 @@ void Core::collect() {
         const StrataRenderItem& item = items_[i];
         const Box box = boxOf(item);
         const bool onTheGround = isGround(item, box);
+        if (made(item) && item.color[2] > 0.0f) continue;  // hidden
         if (!onTheGround && box.max.y <= floor_) continue;
         const glm::vec3 d = (box.min + box.max) * 0.5f - eye_;
         Object object;
@@ -481,7 +486,7 @@ void Core::collect() {
         object.distance = glm::dot(d, d);
         if (!bound(object, 0.0f)) continue;
         ++stats_.instances;
-        ++stats_.instances_per_kind[item.kind];
+        if (!made(item)) ++stats_.instances_per_kind[item.kind];
         if (onTheGround) {
             ground_.push_back({object.item, box, object.distance});
             continue;
@@ -491,7 +496,9 @@ void Core::collect() {
         objects_.push_back(object);
     }
     // Lower tops first (paths lie on the ground), then far to near.
-    std::sort(ground_.begin(), ground_.end(), [](const Ground& a, const Ground& b) {
+    std::sort(ground_.begin(), ground_.end(), [this](const Ground& a, const Ground& b) {
+        const int la = layerOf(items_[a.item].kind), lb = layerOf(items_[b.item].kind);
+        if (la != lb) return la < lb;
         if (a.box.max.y < b.box.max.y) return true;
         if (b.box.max.y < a.box.max.y) return false;
         if (a.distance > b.distance) return true;
@@ -514,7 +521,19 @@ void Core::collect() {
 }
 
 void Core::drawGround() {
-    for (const Ground& g : ground_) drawCube(items_[g.item], g.box, true);
+    bool discs = false;  // (night.cpp) they lie right on the terrain
+    for (const Ground& g : ground_) {
+        if (!discs && items_[g.item].kind != kTerrainItem) {
+            drawDiscs();
+            discs = true;
+        }
+        if (made(items_[g.item])) {
+            drawPart(items_[g.item]);
+        } else {
+            drawCube(items_[g.item], g.box, true);
+        }
+    }
+    if (!discs) drawDiscs();
 }
 
 // Every primitive fills an axis-aligned box. Two boxes apart along an axis are
@@ -535,6 +554,12 @@ int Core::compare(const Object& a, const Object& b) const {
             best = gap;
             axis = k;
         }
+    }
+    // What glows is most often set into or onto what it runs into (a window,
+    // a lantern): of two that overlap, it is drawn over.
+    if (best < -500.0f) {
+        const bool glowA = unlit(items_[a.item]), glowB = unlit(items_[b.item]);
+        if (glowA != glowB) return glowA ? 1 : -1;
     }
     const bool aAbove = a.box.min[axis] + a.box.max[axis] > b.box.min[axis] + b.box.max[axis];
     const float split = 0.5f * (std::max(a.box.min[axis], b.box.min[axis]) + std::min(a.box.max[axis], b.box.max[axis]));

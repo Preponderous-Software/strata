@@ -3,12 +3,14 @@
 // is here (or in capi_common.cpp), so a host links unchanged; what the simple
 // renderer cannot do returns STRATA_ERROR_UNSUPPORTED.
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <new>
 
 #include "capi_common.hpp"
 #include "render/scene_math.hpp"
 #include "render/simple/core.hpp"
+#include "render/sun.hpp"
 #include "strata/strata.hpp"
 
 struct StrataEngine {
@@ -60,6 +62,7 @@ StrataStatus strata_create(const StrataEngineDesc* desc, StrataEngine** out_engi
         setError("out of memory");
         return STRATA_ERROR_INTERNAL;
     }
+    engine->core.setNight((desc->flags & STRATA_FLAG_SIMPLE_NIGHT) != 0);
     engine->core.resize(desc->width, desc->height);
     *out_engine = engine;
     return STRATA_OK;
@@ -165,7 +168,7 @@ StrataStatus strata_read_pixels_rgba8(StrataEngine* engine, uint8_t* dst, int32_
     *out_height = height;
     if (static_cast<long long>(capacity_bytes) < 4LL * width * height) return invalid("dst is too small");
     uint8_t palette[768];
-    strata::render::simple::writePalette(palette);
+    strata::render::simple::writePalette(palette, engine->core.night());
     for (int y = 0; y < height; ++y) {
         const uint8_t* row = engine->core.picture() + static_cast<size_t>(y) * static_cast<size_t>(engine->core.stride());
         for (int x = 0; x < width; ++x, dst += 4) {
@@ -179,7 +182,8 @@ StrataStatus strata_read_pixels_rgba8(StrataEngine* engine, uint8_t* dst, int32_
 int32_t strata_supports(const StrataEngine* engine, int32_t feature) {
     if (!engine) return 0;
     return feature == STRATA_FEATURE_PRIMITIVES || feature == STRATA_FEATURE_SUN_SHADOWS ||
-                   feature == STRATA_FEATURE_SKY_AND_FOG || feature == STRATA_FEATURE_INDEXED_PICTURE
+                   feature == STRATA_FEATURE_SKY_AND_FOG || feature == STRATA_FEATURE_INDEXED_PICTURE ||
+                   feature == STRATA_FEATURE_TERRAIN || feature == STRATA_FEATURE_MESHES
                ? 1
                : 0;
 }
@@ -217,7 +221,7 @@ StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** ou
 StrataStatus strata_get_indexed_palette(StrataEngine* engine, uint8_t* dst, int32_t capacity_bytes) {
     if (!engine || !dst) return invalid("engine and dst must not be NULL");
     if (capacity_bytes < 768) return invalid("the palette needs 768 bytes");
-    strata::render::simple::writePalette(dst);
+    strata::render::simple::writePalette(dst, engine->core.night());
     return STRATA_OK;
 }
 
@@ -231,13 +235,86 @@ StrataStatus strata_get_raster_counts(const StrataEngine* engine, uint32_t out_c
     return STRATA_OK;
 }
 
+/* ---- meshes, terrain, points and lines (parts.cpp) ---- */
+
+StrataStatus strata_set_terrain(StrataEngine* engine, const StrataTerrainTile* tile) {
+    if (!engine) return invalid("engine is NULL");
+    return result(engine, engine->core.setTerrain(tile));
+}
+
+StrataStatus strata_add_mesh(StrataEngine* engine, const StrataMesh* mesh, uint32_t* out_id) {
+    if (!engine || !mesh || !out_id) return invalid("engine, mesh and out_id must not be NULL");
+    return result(engine, engine->core.addMesh(*mesh, 0, *out_id));
+}
+
+StrataStatus strata_add_textured_mesh(StrataEngine* engine, const StrataTexturedMesh* mesh, uint32_t* out_id) {
+    if (!engine || !mesh || !out_id) return invalid("engine, mesh and out_id must not be NULL");
+    if (mesh->texture != 0) return unsupported();
+    return result(engine, engine->core.addMesh(mesh->mesh, mesh->flags, *out_id));
+}
+
+StrataStatus strata_remove_mesh(StrataEngine* engine, uint32_t id) {
+    if (!engine) return invalid("engine is NULL");
+    return result(engine, engine->core.removeMesh(id));
+}
+
+StrataStatus strata_clear_meshes(StrataEngine* engine) {
+    if (!engine) return invalid("engine is NULL");
+    engine->core.clearMeshes();
+    return STRATA_OK;
+}
+
+StrataStatus strata_set_mesh_transform(StrataEngine* engine, uint32_t id, const float model[16]) {
+    if (!engine) return invalid("engine is NULL");
+    return result(engine, engine->core.setMeshTransform(id, model));
+}
+
+StrataStatus strata_set_mesh_visible(StrataEngine* engine, uint32_t id, int32_t visible) {
+    if (!engine) return invalid("engine is NULL");
+    return result(engine, engine->core.setMeshVisible(id, visible != 0));
+}
+
+StrataStatus strata_submit_points(StrataEngine* engine, const StrataPoint* points, int32_t count) {
+    if (!engine) return invalid("engine is NULL");
+    if (count < 0 || (count > 0 && !points)) return invalid("points is NULL or count is negative");
+    return result(engine, engine->core.submitPoints(points, static_cast<size_t>(count)));
+}
+
+StrataStatus strata_submit_lines(StrataEngine* engine, const StrataLineVertex* vertices, int32_t count) {
+    if (!engine) return invalid("engine is NULL");
+    if (count < 0 || (count > 0 && !vertices)) return invalid("vertices is NULL or count is negative");
+    return result(engine, engine->core.submitLines(vertices, static_cast<size_t>(count)));
+}
+
+StrataStatus strata_submit_lines_ex(StrataEngine* engine, const StrataLineVertex* vertices, int32_t count,
+                                    uint32_t flags) {
+    if (!engine) return invalid("engine is NULL");
+    if ((flags & ~STRATA_LINES_ON_TOP) != 0) return invalid("unknown line flags");
+    return strata_submit_lines(engine, vertices, count);  // nothing hides a line here
+}
+
 /* ---- what the simple renderer does not do ---- */
 
 int32_t strata_poll_event(StrataEngine*, StrataEvent*) { return 0; }
 StrataStatus strata_push_event(StrataEngine*, const StrataEvent*) { return unsupported(); }
 StrataStatus strata_frame_seconds(StrataEngine*, double*) { return unsupported(); }
 int32_t strata_is_driven(const StrataEngine*) { return 0; }
-StrataStatus strata_solar_position(double, double, double, StrataSolarPosition*) { return unsupported(); }
+StrataStatus strata_solar_position(double unix_seconds_utc, double latitude_degrees, double longitude_degrees,
+                                   StrataSolarPosition* out) {
+    if (out == nullptr || !(std::fabs(latitude_degrees) <= 90.0) || !(std::fabs(longitude_degrees) <= 180.0) ||
+        !std::isfinite(unix_seconds_utc)) {
+        return invalid("solar position needs a finite time, latitude in [-90, 90], longitude in [-180, 180] and out");
+    }
+    const strata::render::SolarPosition p =
+        strata::render::solarPosition(unix_seconds_utc, latitude_degrees, longitude_degrees);
+    *out = {{p.toSun.x, p.toSun.y, p.toSun.z},
+            static_cast<float>(p.elevationDegrees),
+            static_cast<float>(p.azimuthDegrees),
+            static_cast<float>(p.declinationDegrees),
+            static_cast<float>(p.hourAngleDegrees),
+            static_cast<float>(p.equationOfTimeMinutes)};
+    return STRATA_OK;
+}
 StrataStatus strata_set_spot_lights(StrataEngine* engine, const StrataSpotLight*, int32_t count) { return nothing(engine, count > 0); }
 StrataStatus strata_set_light_culling(StrataEngine* engine, int32_t mode) { return nothing(engine, mode != STRATA_LIGHT_CULLING_NONE); }
 StrataStatus strata_set_overlay_order(StrataEngine*, int32_t) { return unsupported(); }
@@ -246,16 +323,9 @@ StrataStatus strata_set_near_clip_ring(StrataEngine*, float) { return unsupporte
 StrataStatus strata_get_light_stats(const StrataEngine*, StrataLightStats*) { return unsupported(); }
 StrataStatus strata_set_color_output(StrataEngine* engine, uint32_t flags, float) { return nothing(engine, flags != 0); }
 StrataStatus strata_set_post_fx(StrataEngine* engine, const StrataPostFx* fx) { return nothing(engine, fx != nullptr && fx->flags != 0); }
-StrataStatus strata_set_terrain(StrataEngine* engine, const StrataTerrainTile* tile) { return nothing(engine, tile != nullptr); }
-StrataStatus strata_add_mesh(StrataEngine*, const StrataMesh*, uint32_t*) { return unsupported(); }
-StrataStatus strata_remove_mesh(StrataEngine*, uint32_t) { return unsupported(); }
-StrataStatus strata_clear_meshes(StrataEngine* engine) { return nothing(engine, false); }
 StrataStatus strata_create_texture_rgba8(StrataEngine*, int32_t, int32_t, const uint8_t*, uint32_t, uint32_t*) { return unsupported(); }
 StrataStatus strata_update_texture_rgba8(StrataEngine*, uint32_t, int32_t, int32_t, int32_t, int32_t, const uint8_t*) { return unsupported(); }
 StrataStatus strata_destroy_texture(StrataEngine*, uint32_t) { return unsupported(); }
-StrataStatus strata_add_textured_mesh(StrataEngine*, const StrataTexturedMesh*, uint32_t*) { return unsupported(); }
-StrataStatus strata_set_mesh_transform(StrataEngine*, uint32_t, const float[16]) { return unsupported(); }
-StrataStatus strata_set_mesh_visible(StrataEngine*, uint32_t, int32_t) { return unsupported(); }
 StrataStatus strata_set_mesh_material(StrataEngine*, uint32_t, const StrataMaterial*) { return unsupported(); }
 StrataStatus strata_add_instanced_mesh(StrataEngine*, const StrataTexturedMesh*, uint32_t, uint32_t*) { return unsupported(); }
 StrataStatus strata_set_mesh_instances(StrataEngine*, uint32_t, const StrataMeshInstance*, uint32_t) { return unsupported(); }
@@ -263,10 +333,7 @@ StrataStatus strata_raycast_meshes(StrataEngine*, const float[3], const float[3]
 StrataStatus strata_set_relative_mouse_mode(StrataEngine*, int32_t) { return unsupported(); }
 StrataStatus strata_set_fullscreen(StrataEngine*, int32_t) { return unsupported(); }
 int32_t strata_is_fullscreen(const StrataEngine*) { return 0; }
-StrataStatus strata_submit_lines(StrataEngine* engine, const StrataLineVertex*, int32_t count) { return nothing(engine, count > 0); }
-StrataStatus strata_submit_points(StrataEngine* engine, const StrataPoint*, int32_t count) { return nothing(engine, count > 0); }
 StrataStatus strata_submit_text(StrataEngine* engine, const StrataText*, int32_t count) { return nothing(engine, count > 0); }
-StrataStatus strata_submit_lines_ex(StrataEngine* engine, const StrataLineVertex*, int32_t count, uint32_t) { return nothing(engine, count > 0); }
 StrataStatus strata_submit_rects(StrataEngine* engine, const StrataRect*, int32_t count) { return nothing(engine, count > 0); }
 StrataStatus strata_submit_wide_lines(StrataEngine* engine, const StrataWideLineVertex*, int32_t count, uint32_t) { return nothing(engine, count > 0); }
 StrataStatus strata_submit_world_text(StrataEngine* engine, const StrataText*, const float*, int32_t count) { return nothing(engine, count > 0); }

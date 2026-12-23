@@ -41,7 +41,8 @@ private:
 uint32_t packColor(float r, float g, float b);
 
 // 256 RGB triples: the cube at 128..252, black elsewhere.
-void writePalette(uint8_t rgb[768]);
+// Night: level n is (n / 4) squared of full, for more dark shades.
+void writePalette(uint8_t rgb[768], bool night = false);
 
 struct FillCounts {
     uint32_t polygons = 0;

@@ -89,7 +89,7 @@ std::unique_ptr<Engine> Engine::create(const EngineDesc& desc) {
                  "the simple renderer draws into memory: use STRATA_SURFACE_HEADLESS and show the picture yourself");
         }
         impl->surface = render::simple::createMemorySurface(raw.width, raw.height);
-        impl->renderer = render::simple::createSimpleRenderer(*impl->surface);
+        impl->renderer = render::simple::createSimpleRenderer(*impl->surface, (raw.flags & STRATA_FLAG_SIMPLE_NIGHT) != 0);
         impl->gpuDescription = "Strata simple renderer (processor)";
         return finish(std::move(impl));
     }

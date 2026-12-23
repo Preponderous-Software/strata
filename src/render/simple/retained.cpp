@@ -27,13 +27,16 @@ constexpr int kSkyBand = 8;
 constexpr int kBoxShape = 3;
 // Screen dots: how far outside the picture an object is still listed, as a
 // part of the width, and how close two must come to be ordered.
-constexpr float kMargin = 0.2f;
+constexpr float kMargin = 0.35f;
 constexpr float kPad = 8.0f;
 // The eye has moved: work the order out again, a piece a frame; or so far
 // that it has to be done at once.
-constexpr float kMoved = 0.02f, kJumped = 0.2f;
+constexpr float kMoved = 0.1f, kJumped = 0.6f;
+// Frames the order may be behind what moves every frame, and how recently an
+// item must have changed to count as one that does.
+constexpr uint32_t kStale = 8, kMoving = 4;
 // About the cycles of ordering work a frame.
-constexpr int kBudget = 40000;
+constexpr int kBudget = 16000;
 // A sun angle, as a chord: shadows this far behind cannot wait.
 constexpr float kShadowLate = 0.2f;
 constexpr int kShadowPoints = 120;
@@ -135,7 +138,8 @@ bool Core::sceneLayout() {
     RetainedScene& s = scene_;
     const uint32_t items = static_cast<uint32_t>(items_.size());
     // ground or object, and a shadow, and the pools
-    s.listRoom = items * 2 + static_cast<uint32_t>(lamps_.size()) * kMostPools;
+    s.listRoom = items * 2 + static_cast<uint32_t>(lamps_.size()) * kMostPools + kOverlayObjects +
+                 (night_ ? static_cast<uint32_t>(kMostDiscs) : 0u);
     s.skyRoom = 2u * static_cast<uint32_t>((height_ + kSkyBand - 1) / kSkyBand);
     s.lightsAt = kBlock;
     s.listAt = s.lightsAt + s.lights * kLight;
@@ -147,6 +151,8 @@ bool Core::sceneLayout() {
     s.slot[1] = sceneAlloc(slot);
     s.nothing = sceneAlloc(kHead);
     if (!s.failed) std::memset(static_cast<uint8_t*>(s.host.memory) + s.nothing, 0, kHead);
+    s.overlayAt[0] = s.overlayAt[1] = 0;
+    s.discAt[0] = s.discAt[1] = 0;
     s.width = width_;
     s.height = height_;
     return !s.failed;
@@ -166,11 +172,11 @@ bool Core::sceneRebuild() {
     s.shadowWords.clear();
     for (size_t i = 0; i < items_.size(); ++i) {
         const Box box = boxOf(items_[i]);
-        if (isGround(items_[i], box) && box.max.y >= groundY_ - 0.01f) {
-            s.ground.push_back({box.min, box.max, rgb(items_[i].color)});
+        if (!made(items_[i]) && isGround(items_[i], box) && box.max.y >= groundY_ - 0.01f) {
+            s.ground.push_back({box.min, box.max, tone(rgb(items_[i].color))});
         }
         SceneItem& item = s.items[i];
-        item.casts = hasGround_ && casts(items_[i]);
+        item.casts = hasGround_ && !made(items_[i]) && casts(items_[i]);
         if (item.casts) {
             item.caster = static_cast<uint32_t>(s.casters.size());
             s.casters.push_back(static_cast<uint32_t>(i));
@@ -195,11 +201,16 @@ bool Core::sceneRebuild() {
     s.shadowsAll = true;
     s.meshes = 0;
     s.lit[0] = s.lit[1] = 0;
+    s.relight[0].clear();
+    s.relight[1].clear();
+    for (std::vector<uint32_t>& seen : slotStamp_) seen.assign(parts_.size(), 0);
     s.skyOf[0].rows = s.skyOf[1].rows = -1;
     return true;
 }
 
-// Items that changed since the last frame are built again, where they are.
+// Items that changed since the last frame are built again, where they are. One
+// that changes frame after frame does not have the order or all the shadows
+// worked out again each time.
 bool Core::sceneChanges() {
     RetainedScene& s = scene_;
     bool whole = s.built.size() != items_.size() || s.width != width_ || s.height != height_;
@@ -207,22 +218,34 @@ bool Core::sceneChanges() {
     s.known = true;
     itemsChanged_ = false;
     std::vector<uint32_t> changed;
+    s.changedAt.resize(items_.size(), 0);
     if (!whole) {
         for (size_t i = 0; i < items_.size(); ++i) {
             if (sceneSame(s.built[i], items_[i])) continue;
+            changed.push_back(static_cast<uint32_t>(i));
+            const bool user = !made(items_[i]);
             // The ground decides what the others are.
             whole = whole || flat(s.built[i], boxOf(s.built[i])) || flat(items_[i], boxOf(items_[i])) ||
-                    s.built[i].kind != items_[i].kind || s.items[i].casts != (hasGround_ && casts(items_[i])) ||
-                    (s.items[i].lamp[kBoxShape] == 0 && nearLamp(boxOf(items_[i])));
-            changed.push_back(static_cast<uint32_t>(i));
+                    s.built[i].kind != items_[i].kind ||
+                    s.items[i].casts != (hasGround_ && user && casts(items_[i])) ||
+                    (user && !lampsMove_ && s.items[i].lamp[kBoxShape] == 0 && nearLamp(boxOf(items_[i])));
         }
     }
     if (!whole && changed.empty()) return true;
     if (s.host.ready != nullptr) s.host.ready(s.host.user);
+    bool allMoving = true;
+    for (const uint32_t i : changed) {
+        allMoving = allMoving && s.changedAt[i] != 0 && frameNumber_ - s.changedAt[i] <= kMoving;
+        s.changedAt[i] = frameNumber_;
+        // what is hidden or shown again has to leave or join the order now
+        if (!whole && made(items_[i]) && std::fabs(items_[i].color[2] - s.built[i].color[2]) > 0.0f) allMoving = false;
+    }
     if (whole) {
         findGround();
         return sceneRebuild();
     }
+    glm::vec3 circle[8];
+    shadowCircle(circle);
     for (const uint32_t i : changed) {
         s.built[i] = items_[i];
         SceneItem& item = s.items[i];
@@ -231,20 +254,25 @@ bool Core::sceneChanges() {
             const uint32_t at = shape == kBoxShape ? item.box : item.mesh[shape];
             if (at != 0 && !sceneShape(i, shape)) return false;
         }
+        if (item.casts && shadowsNow() && !sceneShadow(i, circle)) return false;
     }
-    s.shadowsAll = true;
-    s.valid = false;
+    if (allMoving) {
+        ++s.stale;  // the order catches up a piece a frame
+    } else {
+        s.valid = false;
+    }
     return true;
 }
 
 // The object of one item: a level of detail of its mesh, or its box.
 bool Core::sceneShape(uint32_t index, int shape) {
+    if (made(items_[index])) return shape != kBoxShape || sceneShapePart(index);
     const StrataRenderItem& item = items_[index];
     SceneItem& kept = scene_.items[index];
     Box box = boxOf(item);
     const bool ground = isGround(item, box);
     if (!ground) box.min.y = std::max(box.min.y, floor_);
-    const uint32_t color = rgb(item.color);
+    const uint32_t color = tone(rgb(item.color));
     ObjectWriter object;
     uint32_t room = 0;
     if (shape == kBoxShape) {
@@ -301,8 +329,20 @@ bool Core::sceneShape(uint32_t index, int shape) {
     if (at == 0) return false;
     object.write(static_cast<uint8_t*>(scene_.host.memory) + at, 0);
     if (kept.lamp[shape] != 0) {
+        // Out of every lamp's reach now as before, its lights stay as they are.
+        const size_t faces = shape == kBoxShape ? 6u : 0u;
+        const float* share = scene_.share.data() + (kept.lamp[shape] - meshLights_[7]) * lamps_.size();
+        bool near = faces == 0;
+        for (size_t i = 0; i < faces * lamps_.size(); ++i) near = near || share[i] > 0.0f;
         sceneLampShare(index, shape);
-        scene_.lit[0] = scene_.lit[1] = 0;
+        for (size_t i = 0; i < faces * lamps_.size(); ++i) near = near || share[i] > 0.0f;
+        if (scene_.changedAt.size() <= index || scene_.changedAt[index] == 0) {
+            scene_.lit[0] = scene_.lit[1] = 0;
+        } else if (near) {
+            for (std::vector<uint32_t>& list : scene_.relight) {
+                if (list.empty() || list.back() != index) list.push_back(index);
+            }
+        }
     }
     return true;
 }
@@ -310,10 +350,37 @@ bool Core::sceneShape(uint32_t index, int shape) {
 // What a face of each direction is lit with, for the meshes in use.
 void Core::sceneLights() {
     RetainedScene& s = scene_;
-    if (s.lit[s.now] == s.light) return;
+    if (s.lit[s.now] == s.light) {
+        if (!s.relight[s.now].empty()) {
+            s.only = &s.relight[s.now];
+            sceneLampLights();
+            s.only = nullptr;
+            s.relight[s.now].clear();
+        }
+        return;
+    }
     s.lit[s.now] = s.light;
+    s.relight[s.now].clear();
     uint8_t* to = static_cast<uint8_t*>(s.host.memory) + s.slot[s.now] + s.lightsAt;
-    for (int f = 0; f < 6; ++f) put(to + f * kLight, axisLight_[f]);
+    // With lamps that move, primitives have none of them: a lamp that reaches
+    // over everything is then taken as one more light from its direction.
+    const glm::vec3 ahead(-view_[0][2], -view_[1][2], -view_[2][2]);
+    const glm::vec3 seen = eye_ + ahead * (std::fabs(eye_.y) / std::max(-ahead.y, 0.2f));
+    auto farOn = [&](const glm::vec3& n) {
+        glm::vec3 sum(0.0f);
+        for (size_t l = 0; l < lamps_.size() && lampsMove_ && sun_; ++l) {
+            if (lamps_[l].range < kFarLamp) continue;
+            const float share = lampOn(lamps_[l], Box{seen, seen}, seen, n);
+            const float* c = lamps_[l].color;
+            sum += glm::vec3(c[0], c[1], c[2]) * (lamps_[l].intensity * share);
+        }
+        return sum;
+    };
+    for (int f = 0; f < 6; ++f) {
+        glm::vec3 n(0.0f);
+        n[f / 2] = (f & 1) != 0 ? 1.0f : -1.0f;
+        putLight(to + f * kLight, axisLight_[f] + farOn(n));
+    }
     to += 6 * kLight;
     const Mesh* meshes[7] = {&cylinder_, &capsule_[0], &capsule_[1], &capsule_[2],
                              &sphere_[0], &sphere_[1], &sphere_[2]};
@@ -328,22 +395,24 @@ void Core::sceneLights() {
         }
         for (const MeshFace& face : mesh.faces) {
             const glm::vec3& n = face.normal;
+            glm::vec3 light;
             if (!sun_) {
-                put(to, lightOn(n, 1.0f));
+                light = lightOn(n, 1.0f);
             } else {
                 float ndl = n.x * at.x + n.y * at.y + n.z * at.z;
                 if (ndl < 0.0f) ndl = 0.0f;
-                float* out = reinterpret_cast<float*>(to);
-                out[0] = base.x + rise.x * n.y + sun.x * ndl;
-                out[1] = base.y + rise.y * n.y + sun.y * ndl;
-                out[2] = base.z + rise.z * n.y + sun.z * ndl;
+                light.x = base.x + rise.x * n.y + sun.x * ndl;
+                light.y = base.y + rise.y * n.y + sun.y * ndl;
+                light.z = base.z + rise.z * n.y + sun.z * ndl;
             }
+            if (lampsMove_) light += farOn(n);
+            putLight(to, light);
             to += kLight;
         }
     }
     // the ground in shadow
     const glm::vec3 up(0.0f, 1.0f, 0.0f);
-    put(to, lightOn(up, sun_ ? 1.0f - sky_.shadowStrength : 1.0f));
+    putLight(to, lightOn(up, sun_ ? 1.0f - sky_.shadowStrength : 1.0f));
     sceneLampLights();
 }
 
@@ -362,11 +431,12 @@ const Core::Mesh* Core::sceneMesh(const StrataRenderItem& item, int shape, int& 
 void Core::sceneLampRoom() {
     RetainedScene& s = scene_;
     s.poolLights = meshLights_[7] + 1;
-    s.lights = s.poolLights + static_cast<uint32_t>(lamps_.size()) * kPoolRings;
+    s.lights = s.poolLights + (lampsMove_ ? 0u : static_cast<uint32_t>(lamps_.size()) * kPoolRings);
     s.nearLamps.clear();
-    for (size_t i = 0; i < items_.size() && !lamps_.empty(); ++i) {
+    for (size_t i = 0; i < items_.size() && !lamps_.empty() && !lampsMove_; ++i) {
         const Box box = boxOf(items_[i]);
-        if (isGround(items_[i], box) || !nearLamp(box)) continue;
+        const bool moving = s.changedAt.size() > i && s.changedAt[i] != 0;
+        if (made(items_[i]) || isGround(items_[i], box) || (!moving && !nearLamp(box))) continue;
         s.nearLamps.push_back(static_cast<uint32_t>(i));
         for (int shape = 0; shape <= kBoxShape; ++shape) {
             int which = 0;
@@ -377,6 +447,9 @@ void Core::sceneLampRoom() {
         }
     }
     s.share.assign((s.lights - meshLights_[7]) * lamps_.size(), 0.0f);
+    s.white = s.lights++;
+    s.partBase = s.lights;
+    s.lights += static_cast<uint32_t>(partLight_.size());
 }
 
 // How much each lamp gives each face of one shape of an item.
@@ -409,9 +482,9 @@ void Core::sceneLampLights() {
     s.shining = false;
     for (const StrataPointLight& lamp : lamps_) s.shining = s.shining || (sun_ && lamp.intensity > 0.0f);
     uint8_t* lights = static_cast<uint8_t*>(s.host.memory) + s.slot[s.now] + s.lightsAt;
-    for (size_t i = 0; i < lamps_.size(); ++i) {
+    for (size_t i = 0; i < lamps_.size() && s.only == nullptr && !lampsMove_; ++i) {
         for (int ring = 0; ring < kPoolRings; ++ring) {
-            put(lights + (s.poolLights + i * kPoolRings + static_cast<size_t>(ring)) * kLight,
+            putLight(lights + (s.poolLights + i * kPoolRings + static_cast<size_t>(ring)) * kLight,
                 poolLight(lamps_[i], ring));
         }
     }
@@ -422,7 +495,7 @@ void Core::sceneLampLights() {
         const float* c = lamps_[l].color;
         shine[l] = glm::vec3(c[0], c[1], c[2]) * lamps_[l].intensity;
     }
-    for (const uint32_t i : s.nearLamps) {
+    for (const uint32_t i : s.only != nullptr ? *s.only : s.nearLamps) {
         const SceneItem& kept = s.items[i];
         for (int shape = 0; shape <= kBoxShape; ++shape) {
             if ((shape == kBoxShape ? kept.box : kept.mesh[shape]) == 0) continue;
@@ -439,10 +512,11 @@ void Core::sceneLampLights() {
             for (size_t f = 0; f < faces; ++f, from += kLight, to += kLight, share += lamps) {
                 glm::vec3 light;
                 std::memcpy(&light.x, from, kLight);
+                if (night_) light *= light;  // as the table holds its square root
                 for (size_t l = 0; l < lamps; ++l) {
                     if (share[l] > 0.0f) light += shine[l] * share[l];
                 }
-                put(to, light);
+                putLight(to, light);
             }
         }
     }
@@ -454,7 +528,7 @@ bool Core::scenePools() {
     RetainedScene& s = scene_;
     s.poolWords.clear();
     s.poolLamp.clear();
-    for (size_t l = 0; l < lamps_.size(); ++l) {
+    for (size_t l = 0; l < lamps_.size() && !lampsMove_; ++l) {
         const StrataPointLight& lamp = lamps_[l];
         if (poolRadius(lamp) <= 0.0f) continue;
         ObjectWriter object;
@@ -525,9 +599,9 @@ void Core::sceneSky() {
     Word* to = reinterpret_cast<Word*>(static_cast<uint8_t*>(scene_.host.memory) + scene_.slot[scene_.now] +
                                        scene_.skyAt);
     auto colorAt = [&](int y) {
-        if (!sky) return packColor(frame_.clear_color[0], frame_.clear_color[1], frame_.clear_color[2]);
+        if (!sky) return tone(packColor(frame_.clear_color[0], frame_.clear_color[1], frame_.clear_color[2]));
         const glm::vec3 c = skyAt(static_cast<float>(y));
-        return packColor(c.x, c.y, c.z);
+        return packColor(c.x, c.y, c.z);  // skyAt has toned it
     };
     const uint32_t right = static_cast<uint32_t>(width_ * 16) & 0xFFFFu;
     uint32_t above = colorAt(0);
@@ -617,7 +691,7 @@ void Core::sceneOrder() {
         return glm::dot(d, d) > by * by * reach * reach || glm::dot(turn, turn) > by * by;
     };
     const bool jumped = !s.valid || far(s.eye, s.forward, kJumped);
-    const bool moved = lensChanged || far(s.eye, s.forward, kMoved);
+    const bool moved = lensChanged || s.stale >= kStale || far(s.eye, s.forward, kMoved);
     if (!jumped && s.step == RetainedScene::Step::none && !moved) return;
     if (jumped || s.step == RetainedScene::Step::none) {
         s.step = RetainedScene::Step::bounds;
@@ -628,6 +702,7 @@ void Core::sceneOrder() {
         s.jobViewProj = viewProj_;
         s.lens[0] = lens[0];
         s.lens[1] = lens[1];
+        s.stale = 0;
         objects_.clear();
         ground_.clear();
         s.nextGround.clear();
@@ -651,6 +726,7 @@ void Core::sceneOrderStep(int budget) {
             const StrataRenderItem& item = items_[s.at];
             const Box box = boxOf(item);
             const bool onTheGround = isGround(item, box);
+            if (made(item) && item.color[2] > 0.0f) continue;
             if (!onTheGround && box.max.y <= floor_) continue;
             const glm::vec3 d = (box.min + box.max) * 0.5f - eye_;
             Object object;
@@ -668,7 +744,9 @@ void Core::sceneOrderStep(int budget) {
         if (s.at == items_.size()) s.step = Step::sort;
     }
     if (s.step == Step::sort && budget > 0) {
-        std::sort(ground_.begin(), ground_.end(), [](const Ground& a, const Ground& b) {
+        std::sort(ground_.begin(), ground_.end(), [this](const Ground& a, const Ground& b) {
+            const int la = layerOf(items_[a.item].kind), lb = layerOf(items_[b.item].kind);
+            if (la != lb) return la < lb;
             if (a.box.max.y < b.box.max.y) return true;
             if (b.box.max.y < a.box.max.y) return false;
             if (a.distance > b.distance) return true;
@@ -677,7 +755,7 @@ void Core::sceneOrderStep(int budget) {
         });
         for (const Ground& g : ground_) {
             s.nextGround.push_back({g.item, kBoxShape,
-                                    fogAmount((g.box.min + g.box.max) * 0.5f +
+                                    unlit(items_[g.item]) ? 0.0f : fogAmount((g.box.min + g.box.max) * 0.5f +
                                               glm::vec3(0.0f, (g.box.max.y - g.box.min.y) * 0.5f, 0.0f))});
         }
         sortAcross();
@@ -703,7 +781,7 @@ void Core::sceneOrderStep(int budget) {
             // as drawItem chooses
             const float size = std::max(object.x1 - object.x0, object.y1 - object.y0);
             int shape = size < 14.0f ? 0 : size < 60.0f ? 1 : 2;
-            if (item.kind == STRATA_PRIMITIVE_CUBE || size < 6.0f) {
+            if (item.kind == STRATA_PRIMITIVE_CUBE || size < 6.0f || made(item)) {
                 shape = kBoxShape;
             } else if (item.kind == STRATA_PRIMITIVE_CYLINDER) {
                 shape = 0;
@@ -711,7 +789,7 @@ void Core::sceneOrderStep(int budget) {
             const glm::vec3 centre(item.position[0], item.position[1], item.position[2]);
             const Box box = boxOf(item);
             s.nextObjects.push_back({object.item, static_cast<uint8_t>(shape),
-                                     fogAmount(shape == kBoxShape ? (box.min + box.max) * 0.5f : centre)});
+                                     unlit(item) ? 0.0f : fogAmount(shape == kBoxShape ? (box.min + box.max) * 0.5f : centre)});
             release(next);
         }
         if (s.scan == 0) {
@@ -859,6 +937,12 @@ void Core::scenePack() {
     };
     pack(s.groundOrder, s.groundWords);
     pack(s.objectOrder, s.objectWords);
+    // The terrain comes first in the ground: the discs go right after it.
+    s.terrainWords = 0;
+    for (const SceneEntry& e : s.groundOrder) {
+        if (items_[e.item].kind != kTerrainItem) break;
+        s.terrainWords += 2;
+    }
     for (const uint32_t i : s.casters) {
         if (s.items[i].shadowBuilt) sceneShadowEntry(i);
     }
@@ -876,9 +960,11 @@ void Core::sceneWrite() {
     const uint32_t slot = s.slot[s.now];
     Word* list = reinterpret_cast<Word*>(memory + slot + s.listAt);
     uint32_t count = 0;
-    auto add = [&](const std::vector<uint32_t>& words) {
-        const uint32_t n = std::min(static_cast<uint32_t>(words.size() / 2), s.listRoom - count);
-        const uint32_t* from = words.data();
+    auto add = [&](const std::vector<uint32_t>& words, size_t first = 0, size_t end = SIZE_MAX) {
+        end = std::min(end, words.size());
+        first = std::min(first, end);
+        const uint32_t n = std::min(static_cast<uint32_t>((end - first) / 2), s.listRoom - count);
+        const uint32_t* from = words.data() + first;
         uint32_t i = 0;
         for (; i + 4 <= n; i += 4, list += 8, from += 8) {
             list[0] = from[0];
@@ -896,10 +982,13 @@ void Core::sceneWrite() {
         }
         count += n;
     };
-    add(s.groundWords);
+    add(s.groundWords, 0, s.terrainWords);
+    if (!sceneDiscs(count, list)) return;
+    add(s.groundWords, s.terrainWords);
     if (shadowsNow()) add(s.shadowWords);
     if (s.shining) add(s.poolWords);
     add(s.objectWords);
+    if (!sceneOverlay(count, list)) return;
 
     // screen x, screen y and w of a point of the world
     const glm::mat4& m = viewProj_;
@@ -915,7 +1004,7 @@ void Core::sceneWrite() {
     const uint32_t words[6] = {slot + s.lightsAt, (s.listAt - s.lightsAt) / kLight, slot + s.listAt, count,
                                slot + s.skyAt, s.sky};
     std::memcpy(block + 52, words, sizeof words);
-    put(block + 76, sky_.fogColor);
+    put(block + 76, tone(sky_.fogColor));
     stats_.instances = static_cast<int32_t>(count);
 }
 
@@ -943,6 +1032,7 @@ StrataStatus Core::sceneFrame() {
     if (s.host.ready != nullptr) s.host.ready(s.host.user);
     sceneShadows();
     sceneLights();  // after the order, which may bring a mesh into use
+    sceneParts();
     sceneWrite();
     if (s.failed) return refuse(STRATA_ERROR_INTERNAL, full);
     s.host.draw(s.host.user, s.slot[s.now]);

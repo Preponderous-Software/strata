@@ -100,7 +100,9 @@ TEST(simple_engine_answers_what_it_supports) {
     REQUIRE(engine != nullptr);
     CHECK(strata_supports(engine, STRATA_FEATURE_PRIMITIVES) == 1);
     CHECK(strata_supports(engine, STRATA_FEATURE_INDEXED_PICTURE) == 1);
-    CHECK(strata_supports(engine, STRATA_FEATURE_MESHES) == 0);
+    CHECK(strata_supports(engine, STRATA_FEATURE_MESHES) == 1);
+    CHECK(strata_supports(engine, STRATA_FEATURE_TERRAIN) == 1);
+    CHECK(strata_supports(engine, STRATA_FEATURE_TEXTURES) == 0);
     CHECK(strata_supports(engine, STRATA_FEATURE_COUNT) == 0);
     CHECK(strata_supports(nullptr, STRATA_FEATURE_PRIMITIVES) == 0);
     // Asking for nothing is fine; asking for something it lacks is a status.
@@ -643,3 +645,200 @@ TEST(simple_village_goldens) {
     }
 }
 #endif  // !defined(__EMSCRIPTEN__)
+
+#if !defined(__EMSCRIPTEN__)  // Drawn and Chip are not there under Node
+namespace {
+
+// A square of ground, a box standing on it, lines and points, seen from above.
+struct Land {
+    static constexpr int kSide = 33, kWidth = 320, kHeight = 180;
+    std::vector<float> heights = std::vector<float>(kSide * kSide, 0.0f);
+    std::vector<float> colors = std::vector<float>(kSide * kSide * 3);
+    float positions[24] = {-1, 0, -1, 1, 0, -1, 1, 2, -1, -1, 2, -1, -1, 0, 1, 1, 0, 1, 1, 2, 1, -1, 2, 1};
+    uint32_t indices[36] = {4, 5, 6, 4, 6, 7, 1, 0, 3, 1, 3, 2, 5, 1, 2, 5, 2, 6,
+                            0, 4, 7, 0, 7, 3, 7, 6, 2, 7, 2, 3, 0, 1, 5, 0, 5, 4};
+
+    Land() {
+        for (size_t i = 0; i < colors.size(); i += 3) {
+            colors[i] = 0.2f;
+            colors[i + 1] = 0.5f;
+            colors[i + 2] = 0.25f;
+        }
+    }
+    StrataTerrainTile tile() const {
+        StrataTerrainTile t{};
+        t.origin[0] = t.origin[2] = -16.0f;
+        t.cell_size = 1.0f;
+        t.samples_x = t.samples_z = kSide;
+        t.heights = heights.data();
+        t.colors = colors.data();
+        return t;
+    }
+    StrataTexturedMesh box(uint32_t flags) const {
+        StrataTexturedMesh m{};
+        m.mesh.positions = positions;
+        m.mesh.indices = indices;
+        m.mesh.vertex_count = 8;
+        m.mesh.index_count = 36;
+        m.mesh.color[0] = 0.9f;
+        m.mesh.color[1] = 0.2f;
+        m.mesh.color[2] = 0.1f;
+        m.mesh.color[3] = 1.0f;
+        m.flags = flags;
+        return m;
+    }
+    static StrataEngine* engine() {
+        StrataEngine* e = createSimple(kWidth, kHeight);
+        const float eye[3] = {0, 13, 10}, target[3] = {0, 0, 0}, up[3] = {0, 1, 0};
+        StrataCamera camera{};
+        CHECK(strata_camera_look_at(eye, target, up, 45.0f, 16.0f / 9.0f, 0.3f, 60.0f, &camera) == STRATA_OK);
+        CHECK(strata_set_camera(e, &camera) == STRATA_OK);
+        StrataLighting lighting{};
+        CHECK(strata_lighting_defaults(STRATA_LIGHTING_SUN, &lighting) == STRATA_OK);
+        CHECK(strata_set_lighting(e, &lighting) == STRATA_OK);
+        return e;
+    }
+    static void draw(StrataEngine* e, bool extras) {
+        StrataFrameDesc frame{};
+        frame.clear_flags = STRATA_CLEAR_COLOR;
+        CHECK(strata_begin_frame(e, &frame) == STRATA_OK);
+        if (extras) {
+            const StrataPoint points[2] = {{{4, 1, 0}, 12, 0, {1, 1, 1, 1}, 0},
+                                           {{-4, 1, 0}, 0, 3, {1, 0.8f, 0.3f, 0.8f}, STRATA_POINT_SOFT}};
+            CHECK(strata_submit_points(e, points, 2) == STRATA_OK);
+            const StrataLineVertex line[2] = {{{-5, 0.1f, 3}, {1, 1, 0, 1}}, {{5, 0.1f, 3}, {1, 1, 0, 1}}};
+            CHECK(strata_submit_lines(e, line, 2) == STRATA_OK);
+        }
+        CHECK(strata_end_frame(e) == STRATA_OK);
+    }
+    // Draws with both a chip that keeps the scene and a triangle unit, and
+    // returns the triangles' picture.
+    struct Pair {
+        Drawn triangles{kWidth, kHeight}, kept{kWidth, kHeight};
+        Chip chip;
+        StrataEngine *byTriangle = engine(), *byScene = engine();
+        Pair() {
+            chip.to = &kept;
+            CHECK(strata_set_triangle_output(byTriangle, &Drawn::output, &triangles) == STRATA_OK);
+            const StrataSceneOutput output = chip.output();
+            CHECK(strata_set_scene_output(byScene, &output) == STRATA_OK);
+        }
+        ~Pair() {
+            strata_destroy(byTriangle);
+            strata_destroy(byScene);
+        }
+        void frame(bool extras = false) {
+            std::fill(triangles.words.begin(), triangles.words.end(), 0u);
+            std::fill(kept.words.begin(), kept.words.end(), 0u);
+            draw(byTriangle, extras);
+            draw(byScene, extras);
+            CHECK(chip.sound);
+        }
+        bool agree() const { return kept.unlike(triangles) * 100 < static_cast<size_t>(kWidth * kHeight); }
+    };
+};
+
+}  // namespace
+
+TEST(simple_terrain_and_meshes_draw_alike_and_follow_their_changes) {
+    const Land land;
+    Land::Pair pair;
+    pair.frame();
+    const Drawn empty = pair.triangles;
+    const StrataTerrainTile tile = land.tile();
+    const StrataTexturedMesh box = land.box(0);
+    uint32_t ids[2] = {0, 0};
+    int i = 0;
+    for (StrataEngine* e : {pair.byTriangle, pair.byScene}) {
+        CHECK(strata_set_terrain(e, &tile) == STRATA_OK);
+        CHECK(strata_add_textured_mesh(e, &box, &ids[i++]) == STRATA_OK);
+    }
+    pair.frame();
+    CHECK(pair.agree());
+    CHECK(pair.triangles.differing(empty) > 5000);
+    const Drawn standing = pair.triangles;
+
+    float model[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 2, 1};
+    for (int step = 0; step < 4; ++step, model[12] -= 2.0f) {
+        CHECK(strata_set_mesh_transform(pair.byTriangle, ids[0], model) == STRATA_OK);
+        CHECK(strata_set_mesh_transform(pair.byScene, ids[1], model) == STRATA_OK);
+        pair.frame();
+        CHECK(pair.agree());
+        CHECK(pair.triangles.differing(standing) > 200);
+    }
+    CHECK(strata_set_mesh_visible(pair.byTriangle, ids[0], 0) == STRATA_OK);
+    CHECK(strata_set_mesh_visible(pair.byScene, ids[1], 0) == STRATA_OK);
+    pair.frame();
+    CHECK(pair.agree());
+    const Drawn ground = pair.triangles;
+    CHECK(strata_remove_mesh(pair.byTriangle, ids[0]) == STRATA_OK);
+    CHECK(strata_remove_mesh(pair.byScene, ids[1]) == STRATA_OK);
+    CHECK(strata_remove_mesh(pair.byScene, ids[1]) == STRATA_ERROR_INVALID_ARGUMENT);
+    pair.frame();
+    CHECK(pair.agree());
+    CHECK(pair.triangles.differing(ground) == 0);
+}
+
+TEST(simple_lines_and_points_draw_alike_in_every_output) {
+    Land::Pair pair;
+    pair.frame();
+    const Drawn empty = pair.triangles;
+    pair.frame(true);
+    CHECK(pair.agree());
+    CHECK(pair.triangles.differing(empty) > 200);
+    pair.frame();
+    CHECK(pair.triangles.differing(empty) == 0);
+
+    StrataEngine* own = Land::engine();
+    Land::draw(own, true);
+    const uint8_t* picture = nullptr;
+    int32_t width = 0, height = 0, stride = 0;
+    CHECK(strata_get_indexed_picture(own, &picture, &width, &height, &stride) == STRATA_OK);
+    CHECK(std::count(picture, picture + stride * height, uint8_t{252}) > 20);  // the white point
+    const StrataPoint bad{{0, 0, 0}, -1, 0, {1, 1, 1, 1}, 0};
+    StrataFrameDesc frame{};
+    CHECK(strata_begin_frame(own, &frame) == STRATA_OK);
+    CHECK(strata_submit_points(own, &bad, 1) == STRATA_ERROR_INVALID_ARGUMENT);
+    CHECK(strata_end_frame(own) == STRATA_OK);
+    strata_destroy(own);
+}
+
+TEST(simple_a_carried_lamp_lights_the_terrain) {
+    const Land land;
+    Land::Pair pair;
+    const StrataTerrainTile tile = land.tile();
+    for (StrataEngine* e : {pair.byTriangle, pair.byScene}) CHECK(strata_set_terrain(e, &tile) == STRATA_OK);
+    pair.frame();
+    const Drawn dark = pair.triangles;
+    StrataPointLight lamp{{-6.0f, 1.5f, 0.0f}, 8.0f, {1.0f, 0.6f, 0.2f}, 3.0f, 0u};
+    for (int step = 0; step < 12; ++step, lamp.position[0] += 1.0f) {
+        CHECK(strata_set_point_lights(pair.byTriangle, &lamp, 1) == STRATA_OK);
+        CHECK(strata_set_point_lights(pair.byScene, &lamp, 1) == STRATA_OK);
+        pair.frame();
+        CHECK(pair.agree());
+        CHECK(pair.triangles.differing(dark) > 500);
+    }
+}
+#endif
+
+// STRATA_FLAG_SIMPLE_NIGHT: the palette's levels are squared, and colours come
+// out as before (the picture takes their square roots).
+TEST(simple_night_has_squared_shades) {
+    uint8_t day[768], night[768];
+    strata::render::simple::writePalette(day);
+    strata::render::simple::writePalette(night, true);
+    const int level1 = 3 * (128 + 25), level4 = 3 * (128 + 100);
+    CHECK(day[level1] == 63);
+    CHECK(night[level1] == 15);
+    CHECK(night[level4] == 255);
+    strata::render::simple::Core core;
+    CHECK(!core.night());
+    core.setNight(true);
+    core.resize(8, 8);
+    StrataFrameDesc frame{};
+    frame.clear_flags = STRATA_CLEAR_COLOR;
+    frame.clear_color[0] = 0.25f;  // level 2 of the night's cube: a quarter
+    CHECK(core.beginFrame(frame) == STRATA_OK);
+    CHECK(core.endFrame() == STRATA_OK);
+    CHECK(core.picture()[0] == 128 + 50);
+}

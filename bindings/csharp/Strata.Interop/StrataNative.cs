@@ -10,12 +10,13 @@ namespace Strata.Interop {
     public static class StrataAbi {
         public const uint Version = 1;
         /// <summary>The minor version these declarations cover (strata_abi_minor). 1.1 added point lights, 1.2 their shadows, 1.3 a terrain tile, 1.4 static meshes, 1.5 overlays and space lighting, 1.6 a sun placed by date, time and place, 1.7 textures and textured, transformable meshes, 1.8 texture sub-region updates, mesh ray picking and relative mouse mode, 1.9 depth readback, 1.10 nearest-texel texture filtering, 1.11 translucent meshes, overlays on top of the scene and filled screen rectangles, 1.12 injected events, a shared frame clock and the drive channel, 1.13 wide lines, 1.14 world-to-screen projection and world-anchored text, 1.15 per-vertex RGBA mesh colours, 1.16 ambient and sun levels, 1.17 window fullscreen, 1.18 a host context whose GL state is not kept, 1.19 hidden meshes and engine-made flat normals, 1.20 mesh materials (alpha cutout, emission, normal maps, two-sided faces), sRGB textures, spot lights, an orthographic camera and a tonemapped sRGB output, 1.21 clustered light culling for many lights and its stats, 1.22 instanced meshes, 1.23 shadow_distance 0 fits the shadows to the view, 1.24 the overlay draw order, 1.25 occluded world text, 1.26 a host framebuffer and depth convention and a terrain near clip ring, 1.27 screen-space post effects, 1.28 the shader-free renderer and its indexed picture.</summary>
-        public const uint Minor = 29;
+        public const uint Minor = 30;
 
         public const int SurfaceWindow = 0, SurfaceHeadless = 1, SurfaceHostContext = 2;
         public const uint FlagVsync = 1u << 0, FlagDebugContext = 1u << 1, FlagHiddenWindow = 1u << 2, FlagGpuTiming = 1u << 3,
             FlagNoHostState = 1u << 4,  // ABI 1.18
-            FlagSimpleRenderer = 1u << 5;  // ABI 1.28
+            FlagSimpleRenderer = 1u << 5,  // ABI 1.28
+            FlagSimpleNight = 1u << 6;  // ABI 1.30
         /// <summary>ABI 1.28: strata_supports.</summary>
         public const int FeaturePrimitives = 0, FeatureSunShadows = 1, FeatureSkyAndFog = 2, FeatureTerrain = 3, FeatureMeshes = 4,
             FeatureTextures = 5, FeatureLocalLights = 6, FeatureOverlays = 7, FeaturePostEffects = 8, FeatureDepthReadback = 9,

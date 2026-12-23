@@ -48,7 +48,27 @@ StrataStatus Core::setLamps(const StrataPointLight* lamps, size_t count) {
         changed = changed || moved || std::memcmp(&lamps[i], &lamps_[i], sizeof lamps[i]) != 0;
     }
     if (!changed) return STRATA_OK;
+    // Lamps that move in frame after frame are carried: choosing anew what
+    // they light would cost the whole scene each time.
+    const bool had = !lamps_.empty();
+    // (a flicker too: the day's light would otherwise be redone every frame)
+    if (had) {
+        lampRun_ = frameNumber_ - lampChanged_ <= 1 ? lampRun_ + 1 : 1;
+        lampChanged_ = frameNumber_;
+    }
     lamps_.assign(lamps, lamps + count);
+    if (count == 0) {
+        lampsMove_ = false;
+        lampRun_ = 0;
+        scene_.built.clear();
+        ++scene_.light;
+        return STRATA_OK;
+    }
+    if (lampsMove_) return STRATA_OK;  // the parts see for themselves (parts.cpp)
+    if (lampRun_ >= 3) {
+        lampsMove_ = true;
+        moved = true;
+    }
     if (moved) scene_.built.clear();  // what is lit by them is chosen when the scene is built
     ++scene_.light;
     return STRATA_OK;
@@ -114,6 +134,7 @@ void Core::drawPools() {
         if (radius <= 0.0f || lamp.intensity <= 0.0f) continue;
         for (const Ground& g : ground_) {  // in ground order, a path over the grass
             const StrataRenderItem& under = items_[g.item];
+            if (made(under)) continue;
             const glm::vec3 color(under.color[0], under.color[1], under.color[2]);
             const glm::vec3 top((g.box.min.x + g.box.max.x) * 0.5f, g.box.max.y, (g.box.min.z + g.box.max.z) * 0.5f);
             for (int ring = 0; ring < kPoolRings; ++ring) {

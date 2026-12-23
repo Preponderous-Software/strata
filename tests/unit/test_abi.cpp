@@ -144,6 +144,7 @@ static_assert(STRATA_STRUCT_MESH_INSTANCE == 21, "");
 static_assert(STRATA_SHADOW_DISTANCE_FIT == 0.0f, "");  // ABI 1.23
 static_assert(STRATA_MAX_MESH_INSTANCES == 1048576, "");
 static_assert(STRATA_FLAG_SIMPLE_RENDERER == 0x20u && STRATA_FEATURE_COUNT == 11, "ABI 1.28");
+static_assert(STRATA_FLAG_SIMPLE_NIGHT == 0x40u, "ABI 1.30");
 static_assert(sizeof(StrataScreenCorner) == 12 && sizeof(StrataScreenTriangle) == 64, "ABI 1.28");
 static_assert(STRATA_ABI_VERSION == 1u, "ABI 1 callers must keep working: additions bump STRATA_ABI_MINOR");
 #if UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFu

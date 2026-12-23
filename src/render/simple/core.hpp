@@ -8,9 +8,12 @@
 // thread, and no heap use in a frame once its lists have grown to size.
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -18,6 +21,7 @@
 #include "render/frustum.hpp"
 #include "render/simple/fill.hpp"
 #include "render/simple/retained.hpp"
+#include "render/simple/scenery.hpp"
 #include "render/sun.hpp"
 #include "strata/strata.h"
 
@@ -33,6 +37,10 @@ public:
 
     // 0..16384 a side; 0 draws nothing. A new size drops the host's buffer.
     void resize(int width, int height);
+    // Night scenes (night.cpp): squared shades, and on a terrain the lamps and
+    // soft points become round patches of light on the ground.
+    void setNight(bool night) { night_ = night; }
+    bool night() const { return night_; }
     int width() const { return width_; }
     int height() const { return height_; }
 
@@ -57,6 +65,17 @@ public:
 
     // Point lights, checked first; their shadow flag draws no shadows.
     StrataStatus setLamps(const StrataPointLight* lamps, size_t count);
+
+    // Meshes and terrain (scenery.hpp); the lines and points of the frame
+    // that is open, drawn over everything else (parts.cpp).
+    StrataStatus addMesh(const StrataMesh& mesh, uint32_t flags, uint32_t& id);
+    StrataStatus removeMesh(uint32_t id);
+    void clearMeshes() { scenery_.clear(); }
+    StrataStatus setMeshTransform(uint32_t id, const float* model);
+    StrataStatus setMeshVisible(uint32_t id, bool visible);
+    StrataStatus setTerrain(const StrataTerrainTile* tile);
+    StrataStatus submitPoints(const StrataPoint* points, size_t count);
+    StrataStatus submitLines(const StrataLineVertex* vertices, size_t count);
 
     StrataStatus beginFrame(const StrataFrameDesc& desc);
     StrataStatus submit(const StrataRenderItem* items, size_t count);
@@ -128,6 +147,7 @@ private:
     static Box boxOf(const StrataRenderItem& item);
     static bool flat(const StrataRenderItem& item, const Box& box);
     bool isGround(const StrataRenderItem& item, const Box& box) const {
+        if (made(item)) return item.kind != kPartItem;
         return hasGround_ && flat(item, box) && box.max.y <= groundY_ + 0.3f;
     }
     void findGround();
@@ -155,6 +175,109 @@ private:
     void drawPools();
     // The middle of a mesh's face, of an item with this centre and scale.
     static glm::vec3 middleOf(const Mesh& mesh, const MeshFace& face, const glm::vec3& centre, const glm::vec3& scale);
+
+    // Night (night.cpp).
+    static constexpr int kMostDiscs = 16, kDiscSides = 16, kDiscRings = 4;
+    static constexpr int kDiscPoints = 1 + kDiscSides * kDiscRings;
+    static constexpr int kDiscFaces = kDiscSides / 2 + kDiscSides * (kDiscRings - 1);
+    static constexpr uint32_t kDiscRoom = 8 + kDiscPoints * 12 + kDiscFaces * 12;
+    struct Glow {  // a soft point that is to lie on the ground
+        glm::vec3 at, color;
+        float radius;
+        bool haze;
+    };
+    struct Disc {
+        glm::vec2 centre, u, v;  // the ellipse on the ground
+        glm::vec3 add;           // a glow's own colour; 0 for a lamp's pool
+        float reach;             // its longer half axis
+        int rings, step;  // step 2: every other side
+    };
+    struct DiscMesh {
+        int points, faces;
+        glm::vec3 point[kDiscPoints];
+        uint8_t corner[kDiscFaces][4];
+        glm::vec3 color[kDiscFaces];  // as seen, before fog
+    };
+    // The colour as the picture's palette wants it: at night the palette's
+    // levels are squared, so it takes square roots (products stay products).
+    glm::vec3 tone(const glm::vec3& c) const {
+        if (!night_) return c;
+        return {std::sqrt(std::max(c.x, 0.0f)), std::sqrt(std::max(c.y, 0.0f)), std::sqrt(std::max(c.z, 0.0f))};
+    }
+    uint32_t tone(uint32_t rgb) const;
+    void putLight(uint8_t* to, const glm::vec3& light) const {
+        const glm::vec3 t = tone(light);
+        std::memcpy(to, &t.x, 12);
+    }
+    bool discsOn() const { return night_ && sun_ && scenery_.ground() != nullptr; }
+    // Weaker lamps than this light only the terrain under them, by their glow.
+    static constexpr float kWeakLamp = 0.5f;
+    bool lightsParts(const StrataPointLight& l) const {
+        return !night_ || l.intensity >= kWeakLamp || l.range >= kFarLamp;
+    }
+    void buildDiscs();
+    void meshDisc(const Disc& disc, DiscMesh& out) const;
+    void drawDiscs();
+    bool sceneDiscs(uint32_t& count, Word*& list);
+    bool night_ = false;
+    std::vector<Glow> glows_;
+    std::vector<Disc> discs_;
+    // A scene's discs as last worked out: half of them are made anew a frame.
+    std::vector<DiscMesh> discMeshes_;
+    std::vector<Disc> discMade_;
+    std::vector<uint32_t> discWords_;
+    uint32_t discWhite_ = 0;
+
+    // Meshes, terrain, points and lines (parts.cpp).
+    struct PartRef {
+        uint32_t mesh = 0, part = 0;
+        uint32_t first = 0;    // its faces' lights start here among all parts'
+        uint32_t version = 0;  // its mesh's, as its lights were worked out
+    };
+    struct OverlayFace {
+        uint32_t first;  // its corners, in overlayPoints_
+        uint32_t count;
+        uint32_t color;  // 0xRRGGBB
+    };
+    static bool made(const StrataRenderItem& item) { return item.kind >= STRATA_PRIMITIVE_KIND_COUNT; }
+    // What is drawn first: the terrain, what lies flat on it, the ground boxes.
+    static int layerOf(int32_t kind) { return kind == kTerrainItem ? 0 : kind == kFlatItem ? 1 : 2; }
+    void syncParts();
+    const SceneMeshData& meshOf(const PartRef& ref) const { return scenery_.meshes()[ref.mesh]; }
+    const Part& partOf(const PartRef& ref) const { return scenery_.meshes()[ref.mesh].parts[ref.part]; }
+    const PartRef& refOf(const StrataRenderItem& item) const { return parts_[static_cast<size_t>(item.color[0])]; }
+    bool unlit(const StrataRenderItem& item) const { return made(item) && meshOf(refOf(item)).unlit; }
+    // The part's points in the world.
+    void placePart(const PartRef& ref, glm::vec3* out) const;
+    // The light on each of its faces, from the sun, the sky and the lamps.
+    void lightPart(const PartRef& ref, const glm::vec3* points, glm::vec3* out) const;
+    void drawPart(const StrataRenderItem& item);
+    void buildOverlay();
+    void drawOverlay();
+    bool sceneShapePart(uint32_t index);
+    void sceneParts();
+    bool sceneOverlay(uint32_t& count, Word* list);
+
+    Scenery scenery_;
+    std::vector<PartRef> parts_;
+    uint32_t partsFrom_ = 0;  // the scenery's generation parts_ was made from
+    uint32_t itemsFrom_ = 0;  // and the one the parts' items were made from
+    size_t users_ = 0;        // items_ that the host submitted; the parts follow
+    std::vector<StrataPoint> points_;
+    std::vector<StrataLineVertex> lines_;
+    std::vector<OverlayFace> overlay_;
+    std::vector<glm::vec3> overlayPoints_;
+    // Lamps that move from frame to frame: then only meshes and terrain are lit
+    // by them in a host's scene, a few parts a frame.
+    bool lampsMove_ = false;
+    uint32_t lampChanged_ = 0, lampRun_ = 0;  // the frame a lamp last changed in, and how many in a row
+    std::vector<StrataPointLight> shown_;  // the lamps as the parts were lit
+    std::vector<glm::vec3> partLight_;
+    std::vector<uint8_t> partDirty_;
+    std::vector<uint32_t> partStamp_, slotStamp_[2];
+    std::vector<glm::vec3> partScratch_;
+    uint32_t partSky_ = 0;  // scene_.light as they were lit
+    size_t partNext_ = 0;
 
     // The retained scene (retained.cpp).
     StrataStatus sceneFrame();
