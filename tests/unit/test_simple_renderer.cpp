@@ -49,12 +49,6 @@ void drawScene(StrataEngine* engine, const strata::scene::Scene& scene) {
     CHECK(strata_end_frame(engine) == STRATA_OK);
 }
 
-// A frame of the scene with its last item moved up by this much.
-void drawMoving(StrataEngine* engine, strata::scene::Scene scene, float up) {
-    scene.items.back().position[1] += up;
-    drawScene(engine, scene);
-}
-
 }  // namespace
 
 TEST(simple_fill_shares_edges_without_gap_or_overlap) {
@@ -721,6 +715,12 @@ TEST(simple_village_goldens) {
 #if !defined(__EMSCRIPTEN__)  // Drawn and Chip are not there under Node
 namespace {
 
+// A frame of the scene with its last item moved up by this much.
+void drawMoving(StrataEngine* engine, strata::scene::Scene scene, float up) {
+    scene.items.back().position[1] += up;
+    drawScene(engine, scene);
+}
+
 // A square of ground, a box standing on it, lines and points, seen from above.
 struct Land {
     static constexpr int kSide = 33, kWidth = 320, kHeight = 180;
@@ -915,6 +915,7 @@ TEST(simple_night_has_squared_shades) {
     CHECK(core.picture()[0] == 128 + 50);
 }
 
+#if !defined(__EMSCRIPTEN__)  // Drawn and Chip are not there under Node
 TEST(simple_scene_placement_draws_the_village_as_the_triangles_do) {
     const strata::scene::Scene village =
         strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_noon.scene");
@@ -946,14 +947,9 @@ TEST(simple_two_lanes_write_the_same_scene) {
         strata_set_parallel(lanes == 0 ? nullptr
                                        : +[](StrataRangeJob job, void* arg, int32_t count, void*) {
                                              ++shared;
-#ifdef __EMSCRIPTEN__
-                                             job(arg, count / 2, count);  // no threads: the other way round
-                                             job(arg, 0, count / 2);
-#else
                                              std::thread other(job, arg, count / 2, count);
                                              job(arg, 0, count / 2);
                                              other.join();
-#endif
                                          },
                             nullptr);
         Drawn drawn(village.width, village.height);
@@ -974,3 +970,4 @@ TEST(simple_two_lanes_write_the_same_scene) {
     strata_set_parallel(nullptr, nullptr);
     CHECK(memory[0] == memory[1]);
 }
+#endif
