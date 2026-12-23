@@ -432,6 +432,10 @@ namespace Strata.Interop {
         [DllImport(Library)] public static extern int strata_set_triangle_output(IntPtr engine, IntPtr output, void* user);
         /// <summary>ABI 1.29, shader-free renderer only. output points to a StrataSceneOutput laid out as in strata.h, for a host whose chip keeps the scene; null goes back to the indexed picture.</summary>
         [DllImport(Library)] public static extern int strata_set_scene_output(IntPtr engine, IntPtr output);
+        /// <summary>ABI 1.31, shader-free renderer only. Non-zero: the host's chip also places objects and lights their faces, as laid out in strata.h.</summary>
+        [DllImport(Library)] public static extern int strata_set_scene_placement(IntPtr engine, int enabled);
+        /// <summary>ABI 1.31. run is a cdecl void(job, void* arg, int count, void* user) that does the job for [0, count), perhaps on two threads; zero runs everything on the caller.</summary>
+        [DllImport(Library)] public static extern void strata_set_parallel(IntPtr run, void* user);
         /// <summary>ABI 1.28. The last frame's one-byte-a-dot picture.</summary>
         [DllImport(Library)] public static extern int strata_get_indexed_picture(IntPtr engine, byte** pixels, int* width, int* height, int* strideBytes);
         /// <summary>ABI 1.28. 256 RGB triples; capacityBytes at least 768.</summary>

@@ -12,6 +12,8 @@
 
 #include "render/simple/core.hpp"
 
+#include "render/simple/parallel.hpp"
+
 namespace strata::render::simple {
 namespace {
 
@@ -238,20 +240,35 @@ bool Core::sceneDiscs(uint32_t& count, Word*& list) {
     if (discWhite_ != s.white) {
         discWhite_ = s.white;
         std::fill(discMade_.begin(), discMade_.end(), Disc{});
+        discHeld_[0].clear();
+        discHeld_[1].clear();
     }
+    discStamp_.resize(kMostDiscs, 1);
+    discHeld_[0].resize(kMostDiscs, 0);
+    discHeld_[1].resize(kMostDiscs, 0);
+    // With a chip that places, discs are what is left to the processor: each is
+    // then made half as often, all but the first (the strongest lamp's pool).
+    const uint32_t every = s.places ? 2u : 1u;
     const glm::vec3 haze = tone(sky_.fogColor);
-    for (size_t k = 0; k < discs_.size() && count < s.listRoom; ++k) {
-        if (s.discAt[s.now] == 0) {
-            s.discAt[s.now] = sceneAlloc(kMostDiscs * kDiscRoom);
-            if (s.discAt[s.now] == 0) return false;
-        }
-        const uint32_t at = s.discAt[s.now] + static_cast<uint32_t>(k) * kDiscRoom;
-        uint8_t* to = static_cast<uint8_t*>(s.host.memory) + at;
-        // Its mesh of the frame before still serves where it has hardly moved.
-        DiscMesh& mesh = discMeshes_[k];
+    const size_t listed = std::min(discs_.size(), static_cast<size_t>(s.listRoom - std::min(count, s.listRoom)));
+    if (listed != 0 && s.discAt[s.now] == 0) {
+        s.discAt[s.now] = sceneAlloc(kMostDiscs * kDiscRoom);
+        if (s.discAt[s.now] == 0) return false;
+    }
+    // Its mesh of the frame before still serves where a disc has hardly moved.
+    laneList_.clear();
+    for (size_t k = 0; k < listed; ++k) {
         const glm::vec2 moved = discs_[k].centre - discMade_[k].centre;
-        if ((k + frameNumber_) % (k == 0 ? 2u : 3u) == 0 || discMade_[k].rings != discs_[k].rings ||
+        if ((k + frameNumber_) % (k == 0 ? 2u : 3u * every) == 0 || discMade_[k].rings != discs_[k].rings ||
             discMade_[k].step != discs_[k].step || glm::dot(moved, moved) > 0.6f) {
+            laneList_.push_back(static_cast<uint32_t>(k));
+            ++discStamp_[k];
+        }
+    }
+    inLanes([this, &s, &haze](int lane) {
+        for (size_t i = static_cast<size_t>(lane); i < laneList_.size(); i += kLanes) {
+            const size_t k = laneList_[i];
+            DiscMesh& mesh = discMeshes_[k];
             meshDisc(discs_[k], mesh);
             discMade_[k] = discs_[k];
             // its faces as the chip reads them, ready to be copied
@@ -265,14 +282,21 @@ bool Core::sceneDiscs(uint32_t& count, Word*& list) {
                 word[2] = s.white;
             }
         }
-        const uint32_t head[2] = {static_cast<uint32_t>(mesh.points) | static_cast<uint32_t>(mesh.faces) << 16, 1u};
-        std::memcpy(to, head, 8);
-        std::memcpy(to + 8, mesh.point, static_cast<size_t>(mesh.points) * 12);
-        std::memcpy(to + 8 + mesh.points * 12, &discWords_[k * kDiscFaces * 3], static_cast<size_t>(mesh.faces) * 12);
+    });
+    for (size_t k = 0; k < listed; ++k) {
+        const uint32_t at = s.discAt[s.now] + static_cast<uint32_t>(k) * kDiscRoom;
+        uint8_t* to = static_cast<uint8_t*>(s.host.memory) + at;
         list[0] = at;
         list[1] = 0;
         list += 2;
         ++count;
+        if (s.places && discHeld_[s.now][k] == discStamp_[k]) continue;
+        discHeld_[s.now][k] = discStamp_[k];
+        const DiscMesh& mesh = discMeshes_[k];
+        const uint32_t head[2] = {static_cast<uint32_t>(mesh.points) | static_cast<uint32_t>(mesh.faces) << 16, 1u};
+        std::memcpy(to, head, 8);
+        std::memcpy(to + 8, mesh.point, static_cast<size_t>(mesh.points) * 12);
+        std::memcpy(to + 8 + mesh.points * 12, &discWords_[k * kDiscFaces * 3], static_cast<size_t>(mesh.faces) * 12);
     }
     return true;
 }

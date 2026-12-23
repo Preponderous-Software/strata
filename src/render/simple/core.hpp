@@ -53,6 +53,7 @@ public:
     // Keeps the scene in the host's memory and hands frames over as what
     // changed (retained.cpp); nullptr goes back.
     StrataStatus setSceneOutput(const StrataSceneOutput* output);
+    void setScenePlacement(bool enabled);
     // The picture and its stride in bytes, width() x height() dots.
     const uint8_t* picture() const { return host_ ? host_ : own_; }
     int stride() const { return stride_; }
@@ -103,6 +104,9 @@ private:
         std::vector<MeshFace> faces;
         std::vector<glm::vec3> light;  // this frame's light on each face
         uint32_t lightFrame = 0;
+        // Which vertex each is in an object of the host's scene (the ones at
+        // one place are one point there), and those points' vertices.
+        std::vector<uint8_t> number, numbered;
     };
     struct Box {
         glm::vec3 min, max;
@@ -227,6 +231,9 @@ private:
     std::vector<Disc> discMade_;
     std::vector<uint32_t> discWords_;
     uint32_t discWhite_ = 0;
+    // Counted as each is made, and what each slot holds of them (a chip that
+    // places: a copy that is there already is not made again).
+    std::vector<uint32_t> discStamp_, discHeld_[2];
 
     // Meshes, terrain, points and lines (parts.cpp).
     struct PartRef {
@@ -275,7 +282,8 @@ private:
     std::vector<glm::vec3> partLight_;
     std::vector<uint8_t> partDirty_;
     std::vector<uint32_t> partStamp_, slotStamp_[2];
-    std::vector<glm::vec3> partScratch_;
+    std::vector<glm::vec3> partScratch_, laneScratch_[2];
+    std::vector<uint32_t> laneList_;  // what both lanes are working through
     uint32_t partSky_ = 0;  // scene_.light as they were lit
     size_t partNext_ = 0;
 
@@ -293,6 +301,13 @@ private:
     bool sceneChanges();
     uint32_t sceneAlloc(uint32_t bytes);
     bool sceneShape(uint32_t index, int shape);
+    // For a chip that places: a primitive that moves as a placement of a shape
+    // all share, what a lamp lights of it, and the sets of lamps.
+    bool scenePlace(uint32_t index, int shape);
+    void sceneShapeLamps(uint32_t index, int shape);
+    void scenePlacement(uint32_t at, uint32_t object, uint32_t flags, uint32_t tint, uint32_t light,
+                        const float* matrix);
+    void sceneSets();
     void sceneLights();
     // The mesh of an item's level of detail and its number among all; null for its box.
     const Mesh* sceneMesh(const StrataRenderItem& item, int shape, int& which) const;

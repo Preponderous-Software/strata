@@ -78,6 +78,7 @@ public:
     void setIndexedTarget(uint8_t* pixels, size_t capacityBytes, int32_t strideBytes);
     void setTriangleOutput(StrataTriangleOutput output, void* user);
     void setSceneOutput(const StrataSceneOutput* output);
+    void setScenePlacement(bool enabled);
     void indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes);
     void indexedPalette(uint8_t rgb[768]) const;
     void rasterCounts(uint32_t counts[4]) const;

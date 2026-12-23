@@ -131,9 +131,10 @@
  *   1.29 a host whose chip keeps the whole scene (StrataSceneOutput,
  *        strata_set_scene_output); the simple renderer draws point lights
  *   1.30 STRATA_FLAG_SIMPLE_NIGHT; the simple renderer draws meshes without
- *        textures, the terrain, points and lines */
+ *        textures, the terrain, points and lines
+ *   1.31 strata_set_parallel; strata_set_scene_placement */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 30u
+#define STRATA_ABI_MINOR 31u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -1455,6 +1456,39 @@ typedef struct StrataSceneOutput {
  * move.
  * strata_end_frame gives STRATA_ERROR_INTERNAL when memory is too small. */
 STRATA_API StrataStatus strata_set_scene_output(StrataEngine* engine, const StrataSceneOutput* output);
+/* ABI 1.31. A host with a second core. run is asked to have job(arg, from, to)
+ * done once for every part of [0, count), perhaps some of it on another thread,
+ * and to return when all of it is done. A job allocates nothing and calls no
+ * output of the host. NULL, the default, runs everything on the caller. The
+ * results do not depend on it. Set it before the first frame; it serves every
+ * engine. Only the simple renderer's host scene uses it. */
+typedef void (*StrataRangeJob)(void* arg, int32_t from, int32_t to);
+typedef void (*StrataParallelRun)(StrataRangeJob job, void* arg, int32_t count, void* user);
+STRATA_API void strata_set_parallel(StrataParallelRun run, void* user);
+/* ABI 1.31. Non-zero: the host's chip also places objects and lights their
+ * faces itself (off by default). Primitives that move, mesh parts and the
+ * shapes they share then lie once in the scene memory in their own space, and a
+ * frame writes only where each is, its tint and the lamps. In the layout of
+ * strata_set_scene_output, offsets counted from the start of memory:
+ * - an entry of the order list whose first word is odd names, one byte further
+ *   back, a placement instead of an object;
+ * - a placement is 68 bytes: the object's offset; flags (1: the chip lights the
+ *   faces from a set of lamps, 2: no point goes below the floor); 0xRRGGBB to
+ *   multiply the face colours by; with flag 1 the offset of the set, else a
+ *   number added to each face's light number; 12 floats, three rows that take
+ *   (x, y, z, 1) to the world; the floor's height, a float;
+ * - a set of lamps is 64 bytes and 32 a lamp: flags (1: take the square root of
+ *   the light); how many lamps, 8 at most; a float k; towards the sun, its
+ *   colour, an ambient colour and one that is added times the normal's y (three
+ *   floats each, then 4 unused bytes); each lamp its place, range, colour times
+ *   intensity (7 floats) and 4 unused bytes;
+ * - a lit face's normal is the cross product of its diagonals (three corners:
+ *   two edges) made of length 1. Its light is ambient + added * n.y + sun colour
+ *   * max(n . sun, 0), plus the lamps' sum times 1 / (1 + k * its largest
+ *   channel). A lamp adds colour * (w*w / (1 + 16x)) * (d . n) / |d| where d
+ *   runs from the middle of corners 0 and 2 to the lamp, x = |d|^2 / range^2,
+ *   w = max(1 - x*x, 0), and only if d . n > 0 and x < 1. */
+STRATA_API StrataStatus strata_set_scene_placement(StrataEngine* engine, int32_t enabled);
 /* ABI 1.28. The last frame's indexed picture, top row first: the engine's own
  * buffer or the host's target. Valid until the next resize or destroy. */
 STRATA_API StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels,

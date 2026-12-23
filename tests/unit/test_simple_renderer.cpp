@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -305,6 +306,7 @@ struct Drawn {
 struct Chip {
     std::vector<uint32_t> memory = std::vector<uint32_t>(1 << 18, 0u);
     Drawn* to = nullptr;
+    int placements = 0;  // entries that named a placement
     int draws = 0, waits = 0;
     bool sound = true;  // every place named was inside the memory
 
@@ -320,6 +322,45 @@ struct Chip {
         float f;
         std::memcpy(&f, &w, 4);
         return f;
+    }
+    void lit(uint32_t set, uint32_t corners, const std::vector<std::array<float, 3>>& world, float* light) {
+        std::vector<std::array<float, 3>> c;
+        for (int i = 0; i < 4; ++i) {
+            const uint32_t n = corners >> (8 * i) & 255;
+            if (n < world.size()) c.push_back(world[n]);
+        }
+        float a[3], b[3], n[3], middle[3];
+        for (int k = 0; k < 3; ++k) {
+            a[k] = c.size() == 4 ? c[2][k] - c[0][k] : c[1][k] - c[0][k];
+            b[k] = c.size() == 4 ? c[3][k] - c[1][k] : c[2][k] - c[0][k];
+            middle[k] = (c[0][k] + c[2][k]) * 0.5f;
+        }
+        n[0] = a[1] * b[2] - a[2] * b[1], n[1] = a[2] * b[0] - a[0] * b[2], n[2] = a[0] * b[1] - a[1] * b[0];
+        const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        for (float& v : n) v = length > 1e-10f ? v / length : 0.0f;
+        if (!(length > 1e-10f)) n[1] = 1.0f;
+        float facing = 0.0f, shine[3] = {}, most = 0.0f;
+        for (uint32_t k = 0; k < 3; ++k) facing += n[k] * real(set + 12 + 4 * k);
+        for (uint32_t l = 0; l < word(set + 4); ++l) {
+            const uint32_t at = set + 64 + 32 * l;
+            float d[3], d2 = 0.0f, towards = 0.0f;
+            for (uint32_t k = 0; k < 3; ++k) {
+                d[k] = real(at + 4 * k) - middle[k];
+                d2 += d[k] * d[k];
+                towards += d[k] * n[k];
+            }
+            const float range2 = real(at + 12) * real(at + 12);
+            if (!(towards > 0.0f && d2 < range2)) continue;
+            const float x = d2 / range2, w = std::max(1.0f - x * x, 0.0f);
+            const float share = w * w / (1.0f + 16.0f * x) * towards / std::sqrt(d2);
+            for (uint32_t k = 0; k < 3; ++k) shine[k] += real(at + 16 + 4 * k) * share;
+        }
+        for (float v : shine) most = std::max(most, v);
+        for (uint32_t k = 0; k < 3; ++k) {
+            light[k] = real(set + 36 + 4 * k) + real(set + 48 + 4 * k) * n[1] +
+                       real(set + 24 + 4 * k) * std::max(facing, 0.0f) + shine[k] / (1.0f + real(set + 8) * most);
+            if ((word(set) & 1) != 0) light[k] = std::sqrt(std::max(light[k], 0.0f));
+        }
     }
     void draw(uint32_t block) {
         ++draws;
@@ -338,21 +379,42 @@ struct Chip {
         }
         const float width = static_cast<float>(to->width), height = static_cast<float>(to->height);
         for (uint32_t e = 0; e < count; ++e) {
-            const uint32_t at = word(list + 8 * e);
+            uint32_t at = word(list + 8 * e);
+            // a placement (strata.h, strata_set_scene_placement)
+            uint32_t placed = 0, how = 0, tint = 0xFFFFFF, lightOrSet = 0;
+            if ((at & 1) != 0) {
+                placed = at - 1;
+                ++placements;
+                at = word(placed);
+                how = word(placed + 4);
+                tint = word(placed + 8);
+                lightOrSet = word(placed + 12);
+            }
             const float fog = real(list + 8 * e + 4);
             const uint32_t points = word(at) & 0xFFFF, faces = word(at) >> 16, flags = word(at + 4);
             sound = sound && points <= 256 && faces <= 1024;
-            std::vector<std::array<float, 3>> turned;
+            std::vector<std::array<float, 3>> turned, world;
             for (uint32_t p = 0; p < points; ++p) {
                 const uint32_t a = at + 8 + 12 * p;
-                const float x = real(a), y = real(a + 4), z = real(a + 8);
+                float x = real(a), y = real(a + 4), z = real(a + 8);
+                if (placed != 0) {
+                    float w[3];
+                    for (uint32_t r = 0; r < 3; ++r) {
+                        const uint32_t row = placed + 16 + 16 * r;
+                        w[r] = real(row) * x + real(row + 4) * y + real(row + 8) * z + real(row + 12);
+                    }
+                    if ((how & 2) != 0 && w[1] < real(placed + 64)) w[1] = real(placed + 64);
+                    x = w[0], y = w[1], z = w[2];
+                    world.push_back({x, y, z});
+                }
                 turned.push_back({m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7],
                                   m[8] * x + m[9] * y + m[10] * z + m[11]});
             }
             for (uint32_t f = 0; f < faces; ++f) {
                 const uint32_t a = at + 8 + 12 * points + 12 * f;
                 const uint32_t corners = word(a), color = word(a + 4), light = word(a + 8);
-                sound = sound && light < lightCount;
+                const uint32_t number = (how & 1) != 0 ? 0 : light + lightOrSet;
+                sound = sound && number < lightCount;
                 std::vector<std::array<float, 3>> face;
                 for (int c = 0; c < 4; ++c) {
                     const uint32_t n = corners >> (8 * c) & 255;
@@ -400,9 +462,13 @@ struct Chip {
                     if (face.size() < 3) continue;
                     on = dots();
                 }
+                float shone[3];
+                for (uint32_t k = 0; k < 3; ++k) shone[k] = real(lights + 12 * number + 4 * k);
+                if ((how & 1) != 0) lit(lightOrSet, corners, world, shone);
                 uint32_t packed = 0;
                 for (uint32_t k = 0; k < 3; ++k) {
-                    float c = static_cast<float>(color >> (16 - 8 * k) & 255) / 255.0f * real(lights + 12 * light + 4 * k);
+                    float c = static_cast<float>(color >> (16 - 8 * k) & 255) / 255.0f *
+                              (static_cast<float>(tint >> (16 - 8 * k) & 255) / 255.0f) * shone[k];
                     if (fog > 0.0f) c += (real(block + 76 + 4 * k) - c) * fog;
                     const float step = std::floor(std::min(std::max(c, 0.0f), 1.0f) * 64.0f + 0.5f);
                     packed = packed << 8 | (static_cast<uint32_t>(step) * 255 + 63) >> 6;
@@ -649,6 +715,12 @@ TEST(simple_village_goldens) {
 #if !defined(__EMSCRIPTEN__)  // Drawn and Chip are not there under Node
 namespace {
 
+// A frame of the scene with its last item moved up by this much.
+void drawMoving(StrataEngine* engine, strata::scene::Scene scene, float up) {
+    scene.items.back().position[1] += up;
+    drawScene(engine, scene);
+}
+
 // A square of ground, a box standing on it, lines and points, seen from above.
 struct Land {
     static constexpr int kSide = 33, kWidth = 320, kHeight = 180;
@@ -842,3 +914,60 @@ TEST(simple_night_has_squared_shades) {
     CHECK(core.endFrame() == STRATA_OK);
     CHECK(core.picture()[0] == 128 + 50);
 }
+
+#if !defined(__EMSCRIPTEN__)  // Drawn and Chip are not there under Node
+TEST(simple_scene_placement_draws_the_village_as_the_triangles_do) {
+    const strata::scene::Scene village =
+        strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_noon.scene");
+    for (const bool placing : {false, true}) {
+        const strata::scene::Scene scene = seenFrom(village, 1.3f, 0.5f);
+        const Drawn expected = byTriangles(scene);
+        Drawn drawn(scene.width, scene.height);
+        Chip chip;
+        chip.to = &drawn;
+        StrataEngine* engine = createSimple(scene.width, scene.height);
+        const StrataSceneOutput output = chip.output();
+        CHECK(strata_set_scene_output(engine, &output) == STRATA_OK);
+        CHECK(strata_set_scene_placement(engine, placing ? 1 : 0) == STRATA_OK);
+        // a box that moves is placed; with it off nothing is
+        for (int frame = 0; frame < 3; ++frame) drawMoving(engine, scene, 0.2f * static_cast<float>(frame));
+        strata_destroy(engine);
+        CHECK(chip.sound);
+        CHECK((chip.placements > 0) == placing);
+    }
+    CHECK(strata_set_scene_placement(nullptr, 1) == STRATA_ERROR_INVALID_ARGUMENT);
+}
+
+TEST(simple_two_lanes_write_the_same_scene) {
+    const strata::scene::Scene village =
+        strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_night.scene");
+    std::vector<uint32_t> memory[2];
+    static int shared = 0;
+    for (int lanes = 0; lanes < 2; ++lanes) {
+        strata_set_parallel(lanes == 0 ? nullptr
+                                       : +[](StrataRangeJob job, void* arg, int32_t count, void*) {
+                                             ++shared;
+                                             std::thread other(job, arg, count / 2, count);
+                                             job(arg, 0, count / 2);
+                                             other.join();
+                                         },
+                            nullptr);
+        Drawn drawn(village.width, village.height);
+        Chip chip;
+        chip.to = &drawn;
+        StrataEngine* engine = createSimple(village.width, village.height);
+        const StrataSceneOutput output = chip.output();
+        CHECK(strata_set_scene_output(engine, &output) == STRATA_OK);
+        CHECK(strata_set_scene_placement(engine, 1) == STRATA_OK);
+        for (int frame = 0; frame < 4; ++frame) {
+            drawMoving(engine, village, 0.2f * static_cast<float>(frame));
+        }
+        strata_destroy(engine);
+        CHECK(chip.sound);
+        CHECK(lanes == 0 || shared > 0);
+        memory[lanes] = chip.memory;
+    }
+    strata_set_parallel(nullptr, nullptr);
+    CHECK(memory[0] == memory[1]);
+}
+#endif
