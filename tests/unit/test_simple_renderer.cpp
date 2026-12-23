@@ -193,6 +193,8 @@ TEST(simple_draws_overlapping_boxes_in_order) {
 
 // Drawn from its list, the village is the same picture as the renderer's own,
 // but for the dots along edges and in the sky.
+// The web build runs these under Node, which gives it no files to open.
+#if !defined(__EMSCRIPTEN__)
 TEST(simple_triangle_output_draws_the_same_village) {
     const strata::scene::Scene scene =
         strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_noon.scene");
@@ -274,3 +276,4 @@ TEST(simple_village_goldens) {
         CHECK(result.passed);
     }
 }
+#endif  // !defined(__EMSCRIPTEN__)
