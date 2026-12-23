@@ -455,7 +455,7 @@ TEST(simple_scene_output_draws_what_the_triangles_do) {
     for (const char* name : {"l2_csm_morning", "l2_csm_noon", "l2_csm_dusk", "l2_csm_night"}) {
         const strata::scene::Scene village =
             strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/" + name + ".scene");
-        for (const auto [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
+        for (const auto& [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
             const strata::scene::Scene scene = seenFrom(village, turn, away);
             const Drawn expected = byTriangles(scene);
             Drawn drawn(scene.width, scene.height);
@@ -485,7 +485,7 @@ const StrataPointLight kLamps[3] = {{{-2.0f, 1.6f, 4.5f}, 16.0f, {1.0f, 0.55f, 0
 TEST(simple_lamps_light_the_same_in_every_output) {
     const strata::scene::Scene village =
         strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_night.scene");
-    for (const auto [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
+    for (const auto& [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
         const strata::scene::Scene scene = seenFrom(village, turn, away);
         const Drawn dark = byTriangles(scene);
         Drawn lit(scene.width, scene.height), kept(scene.width, scene.height);
