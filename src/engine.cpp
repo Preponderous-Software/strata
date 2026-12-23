@@ -7,8 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
+#include <glm/glm.hpp>
 
 #include "core/drive/service.hpp"
 #include "core/error.hpp"
@@ -16,6 +15,7 @@
 #include "image/image.hpp"
 #include "platform/surface.hpp"
 #include "render/renderer.hpp"
+#include "render/simple/adapter.hpp"
 #include "rhi/gpu_device.hpp"
 #include "strata/strata.hpp"
 
@@ -38,7 +38,7 @@ struct Engine::Impl {
     std::unique_ptr<drive::Drive> drive = drive::createDrive();
     std::unique_ptr<platform::Surface> surface;
     std::unique_ptr<rhi::GpuDevice> device;
-    std::unique_ptr<render::Renderer> renderer;
+    std::unique_ptr<render::IRenderer> renderer;
     std::string gpuDescription;
     StrataFrameStats stats{};
 
@@ -83,6 +83,16 @@ std::unique_ptr<Engine> Engine::create(const EngineDesc& desc) {
     raw.title = desc.title.c_str();
     raw.get_proc_address = desc.getProcAddress;
     raw.get_proc_address_user = desc.getProcAddressUser;
+    if (raw.flags & STRATA_FLAG_SIMPLE_RENDERER) {  // ABI 1.28: no GL at all
+        if (raw.surface != STRATA_SURFACE_HEADLESS) {
+            fail(STRATA_ERROR_UNSUPPORTED,
+                 "the simple renderer draws into memory: use STRATA_SURFACE_HEADLESS and show the picture yourself");
+        }
+        impl->surface = render::simple::createMemorySurface(raw.width, raw.height);
+        impl->renderer = render::simple::createSimpleRenderer(*impl->surface);
+        impl->gpuDescription = "Strata simple renderer (processor)";
+        return finish(std::move(impl));
+    }
     const platform::GlApi api = platform::requestedGlApi();
     impl->surface = platform::createSurface(raw, api);
     const bool debug = (desc.flags & STRATA_FLAG_DEBUG_CONTEXT) != 0;
@@ -121,6 +131,10 @@ std::unique_ptr<Engine> Engine::create(const EngineDesc& desc) {
     }
 #endif
     impl->renderer = std::make_unique<render::Renderer>(*impl->device, *impl->surface);
+    return finish(std::move(impl));
+}
+
+std::unique_ptr<Engine> Engine::finish(std::unique_ptr<Impl> impl) {
     auto engine = std::unique_ptr<Engine>(new Engine(std::move(impl)));
     Engine* self = engine.get();
     drive::Hooks hooks;
@@ -165,6 +179,19 @@ void Engine::resize(int32_t width, int32_t height) {
     }
     impl_->surface->resize(width, height);
 }
+
+bool Engine::supports(int32_t feature) const { return impl_->renderer->supports(feature); }
+void Engine::setIndexedTarget(uint8_t* pixels, size_t capacityBytes, int32_t strideBytes) {
+    impl_->renderer->setIndexedTarget(pixels, capacityBytes, strideBytes);
+}
+void Engine::setTriangleOutput(StrataTriangleOutput output, void* user) {
+    impl_->renderer->setTriangleOutput(output, user);
+}
+void Engine::indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) {
+    impl_->renderer->indexedPicture(pixels, width, height, strideBytes);
+}
+void Engine::indexedPalette(uint8_t rgb[768]) const { impl_->renderer->indexedPalette(rgb); }
+void Engine::rasterCounts(uint32_t counts[4]) const { impl_->renderer->rasterCounts(counts); }
 
 void Engine::setCamera(const StrataCamera& camera) { impl_->renderer->setCamera(camera); }
 void Engine::setLighting(const StrataLighting& lighting) { impl_->renderer->setLighting(lighting); }
@@ -290,7 +317,7 @@ bool Engine::projectPoint(const float world[3], float outPixels[2], float* outDe
 void Engine::endFrame() {
     impl_->renderer->endFrame();
     impl_->stats = impl_->renderer->stats();
-    if (impl_->desc.flags & STRATA_FLAG_GPU_TIMING) {
+    if ((impl_->desc.flags & STRATA_FLAG_GPU_TIMING) && impl_->device) {
         const auto start = std::chrono::steady_clock::now();
         impl_->device->finish();
         impl_->stats.gpu_finish_ms =
@@ -352,56 +379,6 @@ StrataSolarPosition solarPosition(double unixSecondsUtc, double latitudeDegrees,
     out.hour_angle_degrees = static_cast<float>(p.hourAngleDegrees);
     out.equation_of_time_minutes = static_cast<float>(p.equationOfTimeMinutes);
     return out;
-}
-
-StrataLighting lightingDefaults(int32_t mode) {
-    StrataLighting l{};
-    l.mode = mode;
-    // BN's PrimitiveRenderer: LightDirection = normalize(-0.35, -0.85, -0.4), Ambient = 0.35.
-    const glm::vec3 d = glm::normalize(glm::vec3(-0.35f, -0.85f, -0.4f));
-    l.legacy_direction[0] = d.x;
-    l.legacy_direction[1] = d.y;
-    l.legacy_direction[2] = d.z;
-    l.legacy_ambient = 0.35f;
-    l.time_of_day = 0.4f;
-    l.latitude_degrees = 35.0f;
-    l.cascade_count = 4;
-    l.shadow_map_size = 2048;
-    l.shadow_distance = 150.0f;
-    l.split_lambda = 0.6f;
-    l.fog = 1;
-    if (mode == STRATA_LIGHTING_SPACE) {
-        // A faint fill so night sides are not pure black; the fields the
-        // mode ignores keep the SUN defaults.
-        l.legacy_ambient = 0.03f;
-        l.fog = 0;
-    }
-    return l;
-}
-
-StrataCamera cameraLookAt(const float eye[3], const float target[3], const float up[3], float fovYDegrees,
-                          float aspect, float nearPlane, float farPlane) {
-    StrataCamera c{};
-    const glm::vec3 e(eye[0], eye[1], eye[2]);
-    const glm::mat4 view = glm::lookAt(e, glm::vec3(target[0], target[1], target[2]), glm::vec3(up[0], up[1], up[2]));
-    const glm::mat4 projection = glm::perspective(glm::radians(fovYDegrees), aspect, nearPlane, farPlane);
-    std::memcpy(c.view, glm::value_ptr(view), sizeof c.view);
-    std::memcpy(c.projection, glm::value_ptr(projection), sizeof c.projection);
-    c.eye[0] = e.x;
-    c.eye[1] = e.y;
-    c.eye[2] = e.z;
-    c.near_plane = nearPlane;
-    c.far_plane = farPlane;
-    return c;
-}
-
-StrataCamera cameraOrtho(const float eye[3], const float target[3], const float up[3], float halfHeight,
-                         float aspect, float nearPlane, float farPlane) {
-    StrataCamera c = cameraLookAt(eye, target, up, 60.0f, 1.0f, nearPlane, farPlane);
-    const float halfWidth = halfHeight * aspect;
-    const glm::mat4 projection = glm::ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, nearPlane, farPlane);
-    std::memcpy(c.projection, glm::value_ptr(projection), sizeof c.projection);
-    return c;
 }
 
 }  // namespace strata

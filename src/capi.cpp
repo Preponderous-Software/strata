@@ -12,12 +12,9 @@
 
 #include "core/error.hpp"
 #include "core/log.hpp"
+#include "capi_common.hpp"
 #include "strata/strata.h"
 #include "strata/strata.hpp"
-
-#ifndef STRATA_VERSION_STRING
-#define STRATA_VERSION_STRING "0.0.0"
-#endif
 
 struct StrataEngine {
     std::unique_ptr<strata::Engine> engine;
@@ -25,9 +22,7 @@ struct StrataEngine {
 
 namespace {
 
-thread_local std::string t_lastError;
-
-void setError(const std::string& message) { t_lastError = message; }
+void setError(const std::string& message) { strata::capi::setError(message.c_str()); }
 
 template <typename Fn>
 StrataStatus guard(Fn&& fn) {
@@ -49,179 +44,11 @@ StrataStatus guard(Fn&& fn) {
     }
 }
 
-StrataStatus invalid(const char* message) {
-    setError(message);
-    return STRATA_ERROR_INVALID_ARGUMENT;
-}
-
-// One table drives both strata_struct_size and strata_struct_field_offset.
-struct FieldTable {
-    int32_t size;
-    const int32_t* offsets;
-    int32_t count;
-};
-
-#define STRATA_OFFSET(type, field) static_cast<int32_t>(offsetof(type, field))
-
-const int32_t kRenderItemFields[] = {
-    STRATA_OFFSET(StrataRenderItem, kind), STRATA_OFFSET(StrataRenderItem, position),
-    STRATA_OFFSET(StrataRenderItem, scale), STRATA_OFFSET(StrataRenderItem, color)};
-const int32_t kEngineDescFields[] = {
-    STRATA_OFFSET(StrataEngineDesc, struct_size), STRATA_OFFSET(StrataEngineDesc, abi_version),
-    STRATA_OFFSET(StrataEngineDesc, surface),     STRATA_OFFSET(StrataEngineDesc, width),
-    STRATA_OFFSET(StrataEngineDesc, height),      STRATA_OFFSET(StrataEngineDesc, flags),
-    STRATA_OFFSET(StrataEngineDesc, title),       STRATA_OFFSET(StrataEngineDesc, get_proc_address),
-    STRATA_OFFSET(StrataEngineDesc, get_proc_address_user)};
-const int32_t kCameraFields[] = {STRATA_OFFSET(StrataCamera, view), STRATA_OFFSET(StrataCamera, projection),
-                                 STRATA_OFFSET(StrataCamera, eye), STRATA_OFFSET(StrataCamera, near_plane),
-                                 STRATA_OFFSET(StrataCamera, far_plane)};
-const int32_t kLightingFields[] = {
-    STRATA_OFFSET(StrataLighting, mode),           STRATA_OFFSET(StrataLighting, legacy_direction),
-    STRATA_OFFSET(StrataLighting, legacy_ambient), STRATA_OFFSET(StrataLighting, time_of_day),
-    STRATA_OFFSET(StrataLighting, latitude_degrees), STRATA_OFFSET(StrataLighting, cascade_count),
-    STRATA_OFFSET(StrataLighting, shadow_map_size), STRATA_OFFSET(StrataLighting, shadow_distance),
-    STRATA_OFFSET(StrataLighting, split_lambda),   STRATA_OFFSET(StrataLighting, fog)};
-const int32_t kFrameDescFields[] = {STRATA_OFFSET(StrataFrameDesc, clear_flags),
-                                    STRATA_OFFSET(StrataFrameDesc, clear_color)};
-const int32_t kFrameStatsFields[] = {
-    STRATA_OFFSET(StrataFrameStats, draw_calls),      STRATA_OFFSET(StrataFrameStats, instances),
-    STRATA_OFFSET(StrataFrameStats, instances_per_kind), STRATA_OFFSET(StrataFrameStats, items_rejected),
-    STRATA_OFFSET(StrataFrameStats, shadow_cascades), STRATA_OFFSET(StrataFrameStats, cpu_ms_shadow),
-    STRATA_OFFSET(StrataFrameStats, cpu_ms_opaque),   STRATA_OFFSET(StrataFrameStats, cpu_ms_sky),
-    STRATA_OFFSET(StrataFrameStats, cpu_ms_frame),    STRATA_OFFSET(StrataFrameStats, gpu_finish_ms)};
-const int32_t kEventFields[] = {
-    STRATA_OFFSET(StrataEvent, type),   STRATA_OFFSET(StrataEvent, scancode), STRATA_OFFSET(StrataEvent, modifiers),
-    STRATA_OFFSET(StrataEvent, repeat), STRATA_OFFSET(StrataEvent, button),   STRATA_OFFSET(StrataEvent, width),
-    STRATA_OFFSET(StrataEvent, height), STRATA_OFFSET(StrataEvent, x),        STRATA_OFFSET(StrataEvent, y),
-    STRATA_OFFSET(StrataEvent, dx),     STRATA_OFFSET(StrataEvent, dy),       STRATA_OFFSET(StrataEvent, text)};
-const int32_t kPointLightFields[] = {
-    STRATA_OFFSET(StrataPointLight, position), STRATA_OFFSET(StrataPointLight, range),
-    STRATA_OFFSET(StrataPointLight, color),    STRATA_OFFSET(StrataPointLight, intensity),
-    STRATA_OFFSET(StrataPointLight, flags)};
-const int32_t kTerrainTileFields[] = {
-    STRATA_OFFSET(StrataTerrainTile, origin),    STRATA_OFFSET(StrataTerrainTile, cell_size),
-    STRATA_OFFSET(StrataTerrainTile, samples_x), STRATA_OFFSET(StrataTerrainTile, samples_z),
-    STRATA_OFFSET(StrataTerrainTile, heights),   STRATA_OFFSET(StrataTerrainTile, colors),
-    STRATA_OFFSET(StrataTerrainTile, color)};
-const int32_t kMeshFields[] = {
-    STRATA_OFFSET(StrataMesh, positions),    STRATA_OFFSET(StrataMesh, normals),
-    STRATA_OFFSET(StrataMesh, colors),       STRATA_OFFSET(StrataMesh, indices),
-    STRATA_OFFSET(StrataMesh, vertex_count), STRATA_OFFSET(StrataMesh, index_count),
-    STRATA_OFFSET(StrataMesh, color)};
-const int32_t kLineVertexFields[] = {STRATA_OFFSET(StrataLineVertex, position), STRATA_OFFSET(StrataLineVertex, color)};
-const int32_t kPointFields[] = {STRATA_OFFSET(StrataPoint, position), STRATA_OFFSET(StrataPoint, size_pixels),
-                                STRATA_OFFSET(StrataPoint, world_diameter), STRATA_OFFSET(StrataPoint, color),
-                                STRATA_OFFSET(StrataPoint, flags)};
-const int32_t kTextFields[] = {STRATA_OFFSET(StrataText, x),     STRATA_OFFSET(StrataText, y),
-                               STRATA_OFFSET(StrataText, pixel_size), STRATA_OFFSET(StrataText, flags),
-                               STRATA_OFFSET(StrataText, color), STRATA_OFFSET(StrataText, utf8)};
-
-const int32_t kSolarPositionFields[] = {
-    STRATA_OFFSET(StrataSolarPosition, to_sun),           STRATA_OFFSET(StrataSolarPosition, elevation_degrees),
-    STRATA_OFFSET(StrataSolarPosition, azimuth_degrees),  STRATA_OFFSET(StrataSolarPosition, declination_degrees),
-    STRATA_OFFSET(StrataSolarPosition, hour_angle_degrees),
-    STRATA_OFFSET(StrataSolarPosition, equation_of_time_minutes)};
-
-const int32_t kRayHitFields[] = {STRATA_OFFSET(StrataRayHit, mesh_id), STRATA_OFFSET(StrataRayHit, triangle),
-                                 STRATA_OFFSET(StrataRayHit, distance), STRATA_OFFSET(StrataRayHit, point),
-                                 STRATA_OFFSET(StrataRayHit, normal)};
-
-const int32_t kTexturedMeshFields[] = {STRATA_OFFSET(StrataTexturedMesh, mesh), STRATA_OFFSET(StrataTexturedMesh, uvs),
-                                       STRATA_OFFSET(StrataTexturedMesh, texture),
-                                       STRATA_OFFSET(StrataTexturedMesh, flags)};
-
-const int32_t kRectFields[] = {STRATA_OFFSET(StrataRect, x),     STRATA_OFFSET(StrataRect, y),
-                               STRATA_OFFSET(StrataRect, width), STRATA_OFFSET(StrataRect, height),
-                               STRATA_OFFSET(StrataRect, color)};
-
-const int32_t kWideLineVertexFields[] = {
-    STRATA_OFFSET(StrataWideLineVertex, position), STRATA_OFFSET(StrataWideLineVertex, color),
-    STRATA_OFFSET(StrataWideLineVertex, width_pixels), STRATA_OFFSET(StrataWideLineVertex, world_width)};
-
-const int32_t kMaterialFields[] = {
-    STRATA_OFFSET(StrataMaterial, alpha_cutoff),     STRATA_OFFSET(StrataMaterial, emissive),
-    STRATA_OFFSET(StrataMaterial, emissive_strength), STRATA_OFFSET(StrataMaterial, emissive_texture),
-    STRATA_OFFSET(StrataMaterial, normal_texture),   STRATA_OFFSET(StrataMaterial, normal_scale),
-    STRATA_OFFSET(StrataMaterial, flags)};
-
-const int32_t kSpotLightFields[] = {
-    STRATA_OFFSET(StrataSpotLight, position),           STRATA_OFFSET(StrataSpotLight, range),
-    STRATA_OFFSET(StrataSpotLight, direction),          STRATA_OFFSET(StrataSpotLight, intensity),
-    STRATA_OFFSET(StrataSpotLight, color),              STRATA_OFFSET(StrataSpotLight, inner_cone_degrees),
-    STRATA_OFFSET(StrataSpotLight, outer_cone_degrees), STRATA_OFFSET(StrataSpotLight, flags)};
-
-const int32_t kLightStatsFields[] = {
-    STRATA_OFFSET(StrataLightStats, mode),           STRATA_OFFSET(StrataLightStats, point_lights),
-    STRATA_OFFSET(StrataLightStats, spot_lights),    STRATA_OFFSET(StrataLightStats, lights_in_view),
-    STRATA_OFFSET(StrataLightStats, clusters),       STRATA_OFFSET(StrataLightStats, clusters_lit),
-    STRATA_OFFSET(StrataLightStats, light_references), STRATA_OFFSET(StrataLightStats, max_lights_per_cluster),
-    STRATA_OFFSET(StrataLightStats, clusters_overflowed), STRATA_OFFSET(StrataLightStats, cpu_ms_culling)};
-const int32_t kPostFxFields[] = {
-    STRATA_OFFSET(StrataPostFx, flags),         STRATA_OFFSET(StrataPostFx, bloom_threshold),
-    STRATA_OFFSET(StrataPostFx, bloom_intensity), STRATA_OFFSET(StrataPostFx, bloom_radius),
-    STRATA_OFFSET(StrataPostFx, ssao_radius),   STRATA_OFFSET(StrataPostFx, ssao_strength),
-    STRATA_OFFSET(StrataPostFx, vignette_strength), STRATA_OFFSET(StrataPostFx, vignette_radius)};
-const int32_t kMeshInstanceFields[] = {STRATA_OFFSET(StrataMeshInstance, model),
-                                       STRATA_OFFSET(StrataMeshInstance, tint)};
-
-#define STRATA_TABLE(type, fields) \
-    FieldTable { static_cast<int32_t>(sizeof(type)), fields, static_cast<int32_t>(sizeof(fields) / sizeof(fields[0])) }
-
-const FieldTable* fieldTable(int32_t structId) {
-    static const FieldTable tables[] = {
-        STRATA_TABLE(StrataRenderItem, kRenderItemFields), STRATA_TABLE(StrataEngineDesc, kEngineDescFields),
-        STRATA_TABLE(StrataCamera, kCameraFields),         STRATA_TABLE(StrataLighting, kLightingFields),
-        STRATA_TABLE(StrataFrameDesc, kFrameDescFields),   STRATA_TABLE(StrataFrameStats, kFrameStatsFields),
-        STRATA_TABLE(StrataEvent, kEventFields),           STRATA_TABLE(StrataPointLight, kPointLightFields),
-        STRATA_TABLE(StrataTerrainTile, kTerrainTileFields), STRATA_TABLE(StrataMesh, kMeshFields),
-        STRATA_TABLE(StrataLineVertex, kLineVertexFields), STRATA_TABLE(StrataPoint, kPointFields),
-        STRATA_TABLE(StrataText, kTextFields),             STRATA_TABLE(StrataSolarPosition, kSolarPositionFields),
-        STRATA_TABLE(StrataTexturedMesh, kTexturedMeshFields), STRATA_TABLE(StrataRayHit, kRayHitFields),
-        STRATA_TABLE(StrataRect, kRectFields),             STRATA_TABLE(StrataWideLineVertex, kWideLineVertexFields),
-        STRATA_TABLE(StrataMaterial, kMaterialFields),     STRATA_TABLE(StrataSpotLight, kSpotLightFields),
-        STRATA_TABLE(StrataLightStats, kLightStatsFields),
-        STRATA_TABLE(StrataMeshInstance, kMeshInstanceFields), STRATA_TABLE(StrataPostFx, kPostFxFields)};
-    if (structId < 0 || structId >= static_cast<int32_t>(sizeof tables / sizeof tables[0])) return nullptr;
-    return &tables[structId];
-}
+using strata::capi::invalid;
 
 }  // namespace
 
 extern "C" {
-
-uint32_t strata_abi_version(void) { return STRATA_ABI_VERSION; }
-
-uint32_t strata_abi_minor(void) { return STRATA_ABI_MINOR; }
-
-const char* strata_version_string(void) { return STRATA_VERSION_STRING; }
-
-int32_t strata_struct_size(int32_t struct_id) {
-    const FieldTable* table = fieldTable(struct_id);
-    return table ? table->size : -1;
-}
-
-int32_t strata_struct_field_offset(int32_t struct_id, int32_t field_id) {
-    const FieldTable* table = fieldTable(struct_id);
-    if (!table || field_id < 0 || field_id >= table->count) return -1;
-    return table->offsets[field_id];
-}
-
-const char* strata_last_error(void) { return t_lastError.c_str(); }
-
-const char* strata_status_string(StrataStatus status) {
-    switch (status) {
-        case STRATA_OK: return "ok";
-        case STRATA_ERROR_INVALID_ARGUMENT: return "invalid argument";
-        case STRATA_ERROR_ABI_MISMATCH: return "ABI mismatch";
-        case STRATA_ERROR_PLATFORM: return "platform error";
-        case STRATA_ERROR_GPU: return "GPU error";
-        case STRATA_ERROR_IO: return "I/O error";
-        case STRATA_ERROR_INVALID_STATE: return "invalid state";
-        case STRATA_ERROR_UNSUPPORTED: return "unsupported";
-        case STRATA_ERROR_INTERNAL: return "internal error";
-        default: return "unknown status";
-    }
-}
 
 void strata_set_log_callback(StrataLogFn fn, void* user) { strata::setLogSink(fn, user); }
 
@@ -304,34 +131,6 @@ StrataStatus strata_resize(StrataEngine* engine, int32_t width, int32_t height) 
 StrataStatus strata_set_camera(StrataEngine* engine, const StrataCamera* camera) {
     if (!engine || !camera) return invalid("engine and camera must not be NULL");
     return guard([&] { engine->engine->setCamera(*camera); });
-}
-
-StrataStatus strata_camera_look_at(const float eye[3], const float target[3], const float up[3], float fov_y_degrees,
-                                   float aspect, float near_plane, float far_plane, StrataCamera* out) {
-    if (!eye || !target || !up || !out) return invalid("eye, target, up and out must not be NULL");
-    if (!(fov_y_degrees > 0.0f && fov_y_degrees < 180.0f) || !(aspect > 0.0f) || !(near_plane > 0.0f) ||
-        !(far_plane > near_plane)) {
-        return invalid("need 0 < fov < 180, aspect > 0 and 0 < near < far");
-    }
-    return guard([&] { *out = strata::cameraLookAt(eye, target, up, fov_y_degrees, aspect, near_plane, far_plane); });
-}
-
-StrataStatus strata_camera_ortho(const float eye[3], const float target[3], const float up[3], float half_height,
-                                 float aspect, float near_plane, float far_plane, StrataCamera* out) {
-    if (!eye || !target || !up || !out) return invalid("eye, target, up and out must not be NULL");
-    if (!(half_height > 0.0f) || !std::isfinite(half_height) || !(aspect > 0.0f) || !std::isfinite(aspect) ||
-        !(near_plane > 0.0f) || !(far_plane > near_plane) || !std::isfinite(far_plane)) {
-        return invalid("need half_height > 0, aspect > 0 and 0 < near < far, all finite");
-    }
-    return guard([&] { *out = strata::cameraOrtho(eye, target, up, half_height, aspect, near_plane, far_plane); });
-}
-
-StrataStatus strata_lighting_defaults(int32_t mode, StrataLighting* out) {
-    if (!out) return invalid("out is NULL");
-    if (mode != STRATA_LIGHTING_LEGACY && mode != STRATA_LIGHTING_SUN && mode != STRATA_LIGHTING_SPACE) {
-        return invalid("unknown lighting mode");
-    }
-    return guard([&] { *out = strata::lightingDefaults(mode); });
 }
 
 StrataStatus strata_set_lighting(StrataEngine* engine, const StrataLighting* lighting) {
@@ -633,6 +432,42 @@ StrataStatus strata_read_depth_f32(StrataEngine* engine, float* dst, int32_t cap
 StrataStatus strata_save_screenshot_png(StrataEngine* engine, const char* utf8_path) {
     if (!engine || !utf8_path || !*utf8_path) return invalid("engine and a non-empty path are required");
     return guard([&] { engine->engine->saveScreenshotPng(utf8_path); });
+}
+
+int32_t strata_supports(const StrataEngine* engine, int32_t feature) {
+    if (!engine || feature < 0 || feature >= STRATA_FEATURE_COUNT) return 0;
+    return engine->engine->supports(feature) ? 1 : 0;
+}
+
+StrataStatus strata_set_indexed_target(StrataEngine* engine, uint8_t* pixels, int32_t capacity_bytes,
+                                       int32_t stride_bytes) {
+    if (!engine) return invalid("engine is NULL");
+    if (capacity_bytes < 0) return invalid("capacity_bytes is negative");
+    return guard([&] { engine->engine->setIndexedTarget(pixels, static_cast<size_t>(capacity_bytes), stride_bytes); });
+}
+
+StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutput output, void* user) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setTriangleOutput(output, user); });
+}
+
+StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels, int32_t* out_width,
+                                        int32_t* out_height, int32_t* out_stride_bytes) {
+    if (!engine || !out_pixels || !out_width || !out_height || !out_stride_bytes) {
+        return invalid("engine, out_pixels, out_width, out_height and out_stride_bytes must not be NULL");
+    }
+    return guard([&] { engine->engine->indexedPicture(out_pixels, out_width, out_height, out_stride_bytes); });
+}
+
+StrataStatus strata_get_indexed_palette(StrataEngine* engine, uint8_t* dst, int32_t capacity_bytes) {
+    if (!engine || !dst) return invalid("engine and dst must not be NULL");
+    if (capacity_bytes < 768) return invalid("the palette needs 768 bytes");
+    return guard([&] { engine->engine->indexedPalette(dst); });
+}
+
+StrataStatus strata_get_raster_counts(const StrataEngine* engine, uint32_t out_counts[4]) {
+    if (!engine || !out_counts) return invalid("engine and out_counts must not be NULL");
+    return guard([&] { engine->engine->rasterCounts(out_counts); });
 }
 
 }  // extern "C"

@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 27
+ABI_MINOR = 28
 
 # ---------------------------------------------------------------- status
 
@@ -61,6 +61,20 @@ FLAG_DEBUG_CONTEXT = 1 << 1
 FLAG_HIDDEN_WINDOW = 1 << 2
 FLAG_GPU_TIMING = 1 << 3
 FLAG_NO_HOST_STATE = 1 << 4  # ABI 1.18
+FLAG_SIMPLE_RENDERER = 1 << 5  # ABI 1.28
+# ABI 1.28: strata_supports.
+FEATURE_PRIMITIVES = 0
+FEATURE_SUN_SHADOWS = 1
+FEATURE_SKY_AND_FOG = 2
+FEATURE_TERRAIN = 3
+FEATURE_MESHES = 4
+FEATURE_TEXTURES = 5
+FEATURE_LOCAL_LIGHTS = 6
+FEATURE_OVERLAYS = 7
+FEATURE_POST_EFFECTS = 8
+FEATURE_DEPTH_READBACK = 9
+FEATURE_INDEXED_PICTURE = 10
+FEATURE_COUNT = 11
 
 LIGHTING_LEGACY = 0
 LIGHTING_SUN = 1
@@ -541,6 +555,12 @@ FUNCTIONS = {
     "strata_set_overlay_order": (24, _status, [_engine, c_int32]),
     "strata_set_host_target": (26, _status, [_engine, c_uint32, c_int32, c_int32, c_int32]),
     "strata_set_near_clip_ring": (26, _status, [_engine, c_float]),
+    "strata_supports": (28, c_int32, [_engine, c_int32]),
+    "strata_set_indexed_target": (28, _status, [_engine, _p(c_uint8), c_int32, c_int32]),
+    "strata_set_triangle_output": (28, _status, [_engine, c_void_p, c_void_p]),
+    "strata_get_indexed_picture": (28, _status, [_engine, _p(_p(c_uint8)), _p(c_int32), _p(c_int32), _p(c_int32)]),
+    "strata_get_indexed_palette": (28, _status, [_engine, _p(c_uint8), c_int32]),
+    "strata_get_raster_counts": (28, _status, [_engine, _p(c_uint32)]),
     "strata_set_terrain": (3, _status, [_engine, _p(TerrainTile)]),
     "strata_add_mesh": (4, _status, [_engine, _p(Mesh), _p(c_uint32)]),
     "strata_remove_mesh": (4, _status, [_engine, c_uint32]),

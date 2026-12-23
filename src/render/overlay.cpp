@@ -145,32 +145,6 @@ void validateAnchors(const float* anchors, size_t count) {
     }
 }
 
-bool projectPoint(const StrataCamera& camera, int width, int height, const float world[3], float outPixels[2],
-                  float* outDepth) {
-    // Column-major: element (row r, column c) is m[c * 4 + r].
-    const float* v = camera.view;
-    const float* p = camera.projection;
-    float view[4];
-    for (int r = 0; r < 4; ++r) view[r] = v[r] * world[0] + v[4 + r] * world[1] + v[8 + r] * world[2] + v[12 + r];
-    float clip[4];
-    for (int r = 0; r < 4; ++r) {
-        clip[r] = p[r] * view[0] + p[4 + r] * view[1] + p[8 + r] * view[2] + p[12 + r] * view[3];
-    }
-    const float depth = -view[2];  // the camera looks down -Z in view space
-    if (outDepth) *outDepth = depth;
-    const bool inFront = depth > 0.0f && clip[3] > 0.0f && std::isfinite(clip[0] / clip[3]) &&
-                         std::isfinite(clip[1] / clip[3]);
-    if (outPixels) {
-        outPixels[0] = 0.0f;
-        outPixels[1] = 0.0f;
-        if (inFront) {
-            outPixels[0] = (clip[0] / clip[3] * 0.5f + 0.5f) * static_cast<float>(width);
-            outPixels[1] = (0.5f - clip[1] / clip[3] * 0.5f) * static_cast<float>(height);
-        }
-    }
-    return inFront;
-}
-
 int glyphIndex(unsigned char c) {
     if (c < kFontFirstGlyph || c >= kFontFirstGlyph + kFontGlyphCount) c = '?';
     return c - kFontFirstGlyph;

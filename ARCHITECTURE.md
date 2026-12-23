@@ -379,6 +379,32 @@ view direction per pixel from the inverse view-projection; under an
 orthographic camera that direction is the same everywhere, so the sky is one
 colour.
 
+## The shader-free renderer (ABI 1.28)
+
+The engine talks to `render::IRenderer`, above `GpuDevice`: `Renderer` is the
+OpenGL one and `render/simple/` draws on the processor, for machines with no
+shaders (the first is a 10 MHz computer with 256 colours). The simple renderer
+is split so that it also builds alone:
+
+- `fill.*`: the indexed picture, the 5x5x5 cube with a 4x4 dot pattern, and
+  convex spans filled a 32-bit word at a time;
+- `core.*`, `shapes.cpp`, `shadows.cpp`: the frame, with no exceptions, RTTI,
+  doubles or per-frame heap use;
+- `adapter.*`: the core as an `IRenderer` (full build);
+- `capi.cpp`: the whole C ABI over the core (`STRATA_SIMPLE_ONLY` build).
+
+It has no depth buffer. It draws the sky (one colour a row), the low flat boxes
+(the ground) by top then distance, the sun's shadows projected onto them, then
+everything else in a topological order found from the primitives' boxes. What
+is buried below the ground is cut off. Boxes that run through each other can be
+ordered imperfectly. Its goldens are `tests/golden/<scene>/simple.png`,
+checked by the unit tests.
+
+A `STRATA_SIMPLE_ONLY` build compiles `capi_common.cpp`, `struct_layout.cpp`,
+`render/sun.cpp`, `render/frustum.cpp`, `render/scene_math.cpp` and
+`render/simple/{fill,core,shapes,shadows,capi}.cpp` with `include/`, `src/`
+and glm.
+
 ## Terrain (T1)
 
 - `strata_set_terrain` takes one `StrataTerrainTile`: an origin, a cell size,

@@ -1,6 +1,21 @@
 # Changelog
 
 ## Unreleased
+A shader-free renderer (ABI 1.28, compatible; `STRATA_ABI_VERSION` stays 1).
+
+- `STRATA_FLAG_SIMPLE_RENDERER` draws the primitives, camera, sun, sky, fog
+  and ground shadows on the processor into a one-byte-a-dot picture, with no
+  GL context. `strata_supports`, `strata_set_indexed_target`,
+  `strata_get_indexed_picture`, `strata_get_indexed_palette` and
+  `strata_get_raster_counts` (C#, Python).
+- `strata_set_triangle_output` hands a host with a triangle filler of its own
+  the frame as a list of screen triangles instead.
+- `-DSTRATA_SIMPLE_ONLY=ON` builds only that renderer: no OpenGL, glad, SDL,
+  EGL or stb, no exceptions, RTTI or threads.
+- `examples/village-day-simple`: the village through a day, drawn with it.
+- OpenGL behaviour is unchanged: the engine now reaches its renderer through
+  `render::IRenderer`.
+
 Frustum culling (no ABI change).
 
 - The opaque pass skips terrain and static meshes (instanced meshes by their

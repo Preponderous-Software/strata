@@ -121,9 +121,15 @@
  *        STRATA_DEPTH_*) and a terrain near clip ring
  *        (strata_set_near_clip_ring)
  *   1.27 screen-space post-processing: bloom, SSAO and a vignette
- *        (StrataPostFx, strata_set_post_fx, STRATA_POSTFX_*) */
+ *        (StrataPostFx, strata_set_post_fx, STRATA_POSTFX_*)
+ *   1.28 a second, shader-free renderer drawing into an indexed picture
+ *        (STRATA_FLAG_SIMPLE_RENDERER, strata_supports, STRATA_FEATURE_*,
+ *        strata_set_indexed_target, strata_get_indexed_picture,
+ *        strata_get_indexed_palette, strata_get_raster_counts), which can
+ *        also hand its triangles to a host that has hardware for them
+ *        (StrataScreenTriangle, strata_set_triangle_output) */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 27u
+#define STRATA_ABI_MINOR 28u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -210,7 +216,13 @@ enum {
        thread. With the flag the engine leaves its own state bound, as it does
        on its own window. Ignored on other surfaces, and by libraries older
        than 1.18 (which save and restore as before). */
-    STRATA_FLAG_NO_HOST_STATE = 1u << 4
+    STRATA_FLAG_NO_HOST_STATE = 1u << 4,
+    /* ABI 1.28: the simple renderer (see "the simple renderer" below) instead
+       of OpenGL. STRATA_SURFACE_HEADLESS only; no GL context is made. Check
+       strata_abi_minor() >= 28 first: an older library ignores the flag and
+       uses OpenGL. A library built with STRATA_SIMPLE_ONLY has no other
+       renderer and requires it. */
+    STRATA_FLAG_SIMPLE_RENDERER = 1u << 5
 };
 
 /* Resolves a GL entry point by name for STRATA_SURFACE_HOST_CONTEXT. Called
@@ -1338,6 +1350,78 @@ STRATA_API StrataStatus strata_read_depth_f32(StrataEngine* engine, float* dst, 
                                               int32_t* out_width, int32_t* out_height);
 /* Writes the last rendered frame to a PNG file (RGB, top row first). */
 STRATA_API StrataStatus strata_save_screenshot_png(StrataEngine* engine, const char* utf8_path);
+
+/* ------------------------------------------------------ the simple renderer */
+
+/* ABI 1.28. STRATA_FLAG_SIMPLE_RENDERER draws on the processor, for machines
+ * with no shaders: the primitives, the camera, LEGACY and SUN lighting, the sky
+ * (one colour a row), distance fog (per face) and the sun's shadows on the flat
+ * ground boxes, flat shaded. Its picture is one byte a dot: colour numbers 128
+ * to 252 are a 5x5x5 cube (128 + 25r + 5g + b, level n being n * 255 / 4),
+ * blended by a repeating 4x4 dot pattern. strata_read_pixels_rgba8 and
+ * strata_save_screenshot_png work on it too (the latter not under
+ * STRATA_SIMPLE_ONLY). Anything it cannot draw returns
+ * STRATA_ERROR_UNSUPPORTED and changes nothing; a call that asks for nothing
+ * (a count of 0, a NULL terrain) succeeds. It has no depth buffer, so
+ * primitives that run through one another may be ordered imperfectly. */
+enum {
+    STRATA_FEATURE_PRIMITIVES = 0,
+    STRATA_FEATURE_SUN_SHADOWS = 1, /* simple renderer: onto flat ground boxes only */
+    STRATA_FEATURE_SKY_AND_FOG = 2,
+    STRATA_FEATURE_TERRAIN = 3,
+    STRATA_FEATURE_MESHES = 4,
+    STRATA_FEATURE_TEXTURES = 5,
+    STRATA_FEATURE_LOCAL_LIGHTS = 6, /* point and spot lights */
+    STRATA_FEATURE_OVERLAYS = 7,     /* lines, points, rectangles, text */
+    STRATA_FEATURE_POST_EFFECTS = 8, /* bloom, SSAO, vignette, tonemap */
+    STRATA_FEATURE_DEPTH_READBACK = 9,
+    STRATA_FEATURE_INDEXED_PICTURE = 10,
+    STRATA_FEATURE_COUNT = 11
+};
+
+/* ABI 1.28. 1 if this engine's renderer has the STRATA_FEATURE_*, else 0 (also
+ * for a NULL engine or an unknown feature). */
+STRATA_API int32_t strata_supports(const StrataEngine* engine, int32_t feature);
+/* ABI 1.28. Draw the indexed picture into the host's own memory (a window's,
+ * say), so nothing is copied. pixels and stride_bytes are multiples of 4,
+ * stride_bytes at least the width, capacity_bytes at least stride * height.
+ * The memory must stay valid until the target is changed, the drawable is
+ * resized (which drops it) or the engine is destroyed. NULL goes back to the
+ * engine's own buffer. STRATA_ERROR_UNSUPPORTED without the simple renderer. */
+STRATA_API StrataStatus strata_set_indexed_target(StrataEngine* engine, uint8_t* pixels, int32_t capacity_bytes,
+                                                  int32_t stride_bytes);
+/* ABI 1.28. A corner of a StrataScreenTriangle: sixteenths of a dot from the
+ * picture's top left, a depth (0 for now) and 0xRRGGBB. */
+typedef struct StrataScreenCorner {
+    int16_t x, y;
+    uint16_t depth, reserved;
+    uint32_t color;
+} StrataScreenCorner;
+/* ABI 1.28. 64 bytes; a list of them lies on a multiple of 64. */
+typedef struct StrataScreenTriangle {
+    StrataScreenCorner corner[3];
+    uint32_t reserved[7];
+} StrataScreenTriangle;
+/* ABI 1.28. Draw count triangles over what is there, in order. The list is the
+ * engine's and is used again after the call. */
+typedef void (*StrataTriangleOutput)(void* user, const StrataScreenTriangle* list, int32_t count);
+/* ABI 1.28. For a host with a triangle unit of its own: every frame of the
+ * simple renderer, sky included, goes to output during strata_end_frame, in one
+ * call or several, and the indexed picture is left alone. Dots whose middle is
+ * inside are drawn; colours run evenly between corners. NULL goes back to the
+ * indexed picture. STRATA_ERROR_UNSUPPORTED without the simple renderer. */
+STRATA_API StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutput output, void* user);
+/* ABI 1.28. The last frame's indexed picture, top row first: the engine's own
+ * buffer or the host's target. Valid until the next resize or destroy. */
+STRATA_API StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels,
+                                                   int32_t* out_width, int32_t* out_height,
+                                                   int32_t* out_stride_bytes);
+/* ABI 1.28. The picture's palette as 256 RGB triples (capacity_bytes at least
+ * 768). Only entries 128..252 are used; the others are black. */
+STRATA_API StrataStatus strata_get_indexed_palette(StrataEngine* engine, uint8_t* dst, int32_t capacity_bytes);
+/* ABI 1.28. The last frame's work: polygons filled, spans, 32-bit stores and
+ * single-byte stores. */
+STRATA_API StrataStatus strata_get_raster_counts(const StrataEngine* engine, uint32_t out_counts[4]);
 
 #ifdef __cplusplus
 }
