@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+A scene kept by the host's chip (ABI 1.29, compatible).
+
+- `strata_set_point_lights` works in the simple renderer: faces near a light are
+  lit by it, what it is inside of glows, and the ground gets a pool of light.
+  Shadow flags are taken and draw no shadows.
+- `strata_set_scene_output`: the simple renderer writes the items into the
+  host's memory once, as world-space points and faces in the layout of the P32
+  graphics chip's scene command, and each frame only the eye, the lights, the
+  sky, the painter's order and a few shadows. The order is worked out again,
+  a piece a frame, when the eye has moved; shadows follow the sun a few objects
+  a frame; the sky and the light are redone when the day has moved on by a few
+  minutes. A picture may differ a little from the immediate one while they
+  move.
+- The simple renderer keeps the items from frame to frame and takes again only
+  those that differ.
+- `examples/village-day-simple` on the P32 uses the output where the machine
+  can, and brings its own single-precision `sinf`, `cosf` and `tanf`.
+
 A shader-free renderer (ABI 1.28, compatible; `STRATA_ABI_VERSION` stays 1).
 
 - `STRATA_FLAG_SIMPLE_RENDERER` draws the primitives, camera, sun, sky, fog
@@ -8,8 +26,6 @@ A shader-free renderer (ABI 1.28, compatible; `STRATA_ABI_VERSION` stays 1).
   GL context. `strata_supports`, `strata_set_indexed_target`,
   `strata_get_indexed_picture`, `strata_get_indexed_palette` and
   `strata_get_raster_counts` (C#, Python).
-- `strata_set_triangle_output` hands a host with a triangle filler of its own
-  the frame as a list of screen triangles instead.
 - `-DSTRATA_SIMPLE_ONLY=ON` builds only that renderer: no OpenGL, glad, SDL,
   EGL or stb, no exceptions, RTTI or threads.
 - `examples/village-day-simple`: the village through a day, drawn with it.

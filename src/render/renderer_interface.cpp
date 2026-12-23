@@ -204,6 +204,10 @@ void IRenderer::setTriangleOutput(StrataTriangleOutput output, void* user) {
     unsupported("setTriangleOutput");
 }
 
+void IRenderer::setSceneOutput(const StrataSceneOutput* output) {
+    if (output != nullptr) unsupported("setSceneOutput");
+}
+
 void IRenderer::indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) {
     (void)pixels;
     (void)width;

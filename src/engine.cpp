@@ -187,6 +187,10 @@ void Engine::setIndexedTarget(uint8_t* pixels, size_t capacityBytes, int32_t str
 void Engine::setTriangleOutput(StrataTriangleOutput output, void* user) {
     impl_->renderer->setTriangleOutput(output, user);
 }
+
+void Engine::setSceneOutput(const StrataSceneOutput* output) {
+    impl_->renderer->setSceneOutput(output);
+}
 void Engine::indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) {
     impl_->renderer->indexedPicture(pixels, width, height, strideBytes);
 }

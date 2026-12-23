@@ -120,16 +120,31 @@ bool Village::resize(int width, int height) {
 
 bool Village::draw(uint8_t* pixels, int32_t capacity, int32_t stride) {
     if (width_ <= 0 || height_ <= 0) return true;
-    return strata_set_triangle_output(engine_, nullptr, nullptr) == STRATA_OK &&
+    handed_ = false;
+    return strata_set_scene_output(engine_, nullptr) == STRATA_OK &&
+           strata_set_triangle_output(engine_, nullptr, nullptr) == STRATA_OK &&
            strata_set_indexed_target(engine_, pixels, capacity, stride) == STRATA_OK && frame();
 }
 
 bool Village::drawTriangles(StrataTriangleOutput output, void* user) {
     if (width_ <= 0 || height_ <= 0) return true;
-    return strata_set_triangle_output(engine_, output, user) == STRATA_OK && frame();
+    handed_ = false;
+    return strata_set_scene_output(engine_, nullptr) == STRATA_OK &&
+           strata_set_triangle_output(engine_, output, user) == STRATA_OK && frame();
 }
 
-bool Village::frame() {
+bool Village::drawScene(const StrataSceneOutput& output) {
+    if (width_ <= 0 || height_ <= 0) return true;
+    // The items never change: handed over once, the engine keeps them.
+    StrataSceneOutput keeping = output;
+    keeping.keep_items = 1;
+    if (strata_set_scene_output(engine_, &keeping) != STRATA_OK) return false;
+    const bool handed = handed_;
+    handed_ = true;
+    return frame(!handed);
+}
+
+bool Village::frame(bool submit) {
     // The orbit of examples/village-day.
     const float angle = 2.356f + 0.35f * std::sin(drift_) + turned_;
     const float height = distance_ * (19.0f / 50.0f);
@@ -147,15 +162,24 @@ bool Village::frame() {
         return false;
     }
     lighting.time_of_day = time_;
-    // Moonlight for the eye: the renderer has no lamps, and a night drawn as
-    // dark as it is shows nothing.
+    // The campfire and two lamps of examples/village-day, softer and warmer (a
+    // colour here is cut off at full), up and down in steps:
+    // each step is worked out for every face they reach.
+    const float night = std::fmin(std::fmax(std::fmax((time_ - 0.72f) / 0.08f, (0.28f - time_) / 0.08f), 0.0f), 1.0f);
+    const float n = std::floor(night * 6.0f + 0.5f) / 6.0f;
+    const StrataPointLight lamps[3] = {
+        {{-2.0f, 1.6f, 4.5f}, 16.0f, {1.0f, 0.36f, 0.1f}, 3.4f * n, 0u},
+        {{-11.0f, 2.8f, -4.0f}, 10.0f, {1.0f, 0.52f, 0.22f}, 2.4f * n, 0u},
+        {{7.5f, 2.8f, -4.5f}, 10.0f, {1.0f, 0.52f, 0.22f}, 2.4f * n, 0u},
+    };
+    if (strata_set_point_lights(engine_, lamps, 3) != STRATA_OK) return false;
+    // Moonlight for the eye: a night drawn as dark as it is shows nothing.
     const float dark = std::fmin(std::fmax(0.3f + 2.0f * std::cos(6.2832f * time_), 0.0f), 1.0f);
     const float moon[3] = {0.13f * dark, 0.16f * dark, 0.30f * dark};
-    return strata_set_ambient(engine_, nullptr, moon) == STRATA_OK &&
-           strata_set_camera(engine_, &camera) == STRATA_OK &&
-           strata_set_lighting(engine_, &lighting) == STRATA_OK &&
+    return strata_set_ambient(engine_, nullptr, moon) == STRATA_OK && strata_set_camera(engine_, &camera) == STRATA_OK && strata_set_lighting(engine_, &lighting) == STRATA_OK &&
            strata_begin_frame(engine_, &desc) == STRATA_OK &&
-           strata_submit_primitives(engine_, items_.data(), static_cast<int32_t>(items_.size())) == STRATA_OK &&
+           (!submit ||
+            strata_submit_primitives(engine_, items_.data(), static_cast<int32_t>(items_.size())) == STRATA_OK) &&
            strata_end_frame(engine_) == STRATA_OK;
 }
 

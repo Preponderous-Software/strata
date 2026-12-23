@@ -44,6 +44,9 @@ public:
     void setSunIntensity(float intensity, const float* tint) override {
         check(core_.setSunIntensity(intensity, tint));
     }
+    void setPointLights(const StrataPointLight* lights, size_t count) override {
+        check(core_.setLamps(lights, count));
+    }
     void beginFrame(const StrataFrameDesc& desc) override {
         follow();
         check(core_.beginFrame(desc));
@@ -79,6 +82,10 @@ public:
     }
     void setTriangleOutput(StrataTriangleOutput output, void* user) override {
         core_.setTriangleOutput(output, user);
+    }
+    void setSceneOutput(const StrataSceneOutput* output) override {
+        follow();
+        check(core_.setSceneOutput(output));
     }
     void indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) override {
         *pixels = core_.picture();

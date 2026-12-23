@@ -127,9 +127,11 @@
  *        strata_set_indexed_target, strata_get_indexed_picture,
  *        strata_get_indexed_palette, strata_get_raster_counts), which can
  *        also hand its triangles to a host that has hardware for them
- *        (StrataScreenTriangle, strata_set_triangle_output) */
+ *        (StrataScreenTriangle, strata_set_triangle_output)
+ *   1.29 a host whose chip keeps the whole scene (StrataSceneOutput,
+ *        strata_set_scene_output); the simple renderer draws point lights */
 #define STRATA_ABI_VERSION 1u
-#define STRATA_ABI_MINOR 28u
+#define STRATA_ABI_MINOR 29u
 
 #if defined(_WIN32)
 #  if defined(STRATA_BUILDING_LIBRARY)
@@ -1411,6 +1413,34 @@ typedef void (*StrataTriangleOutput)(void* user, const StrataScreenTriangle* lis
  * inside are drawn; colours run evenly between corners. NULL goes back to the
  * indexed picture. STRATA_ERROR_UNSUPPORTED without the simple renderer. */
 STRATA_API StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutput output, void* user);
+/* ABI 1.29. For a host whose chip keeps a scene itself and turns, culls,
+ * lights and fills it (the P32 graphics chip, command 6, whose memory layout
+ * this is). The engine writes memory: what stays once, and each frame only the
+ * eye, the lights, the sky, the order to draw in and what changed. */
+typedef struct StrataSceneOutput {
+    uint32_t struct_size;
+    uint32_t capacity; /* bytes of memory; a village of 342 items takes about 512 KB */
+    void* memory;      /* 4-byte aligned, kept until the output is taken away */
+    /* Returns once nothing reads memory for the last draw. May be NULL. */
+    void (*ready)(void* user);
+    /* Draws the picture described by the block at this offset of memory. It may
+     * return while the chip is still drawing: the engine then only writes what
+     * that picture does not read, until it has called ready. */
+    void (*draw)(void* user, uint32_t block);
+    void* user;
+    /* Non-zero: a frame in which strata_submit_primitives is not called keeps
+     * the items of the frame before, which then costs nothing to hand over. */
+    int32_t keep_items;
+} StrataSceneOutput;
+/* ABI 1.29. Every frame of the simple renderer from now on goes to the output
+ * during strata_end_frame, and the indexed picture is left alone; NULL goes
+ * back. It takes precedence over a triangle output. The order of drawing and
+ * the sun's shadows follow the eye and the sun over a few frames, and the sky
+ * and the light are worked out again only when the time of day has moved on by
+ * a little, so a picture may differ a little from the immediate one while they
+ * move.
+ * strata_end_frame gives STRATA_ERROR_INTERNAL when memory is too small. */
+STRATA_API StrataStatus strata_set_scene_output(StrataEngine* engine, const StrataSceneOutput* output);
 /* ABI 1.28. The last frame's indexed picture, top row first: the engine's own
  * buffer or the host's target. Valid until the next resize or destroy. */
 STRATA_API StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels,

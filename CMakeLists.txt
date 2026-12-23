@@ -87,7 +87,9 @@ set(STRATA_SIMPLE_SOURCES
     src/render/simple/fill.cpp
     src/render/simple/core.cpp
     src/render/simple/shapes.cpp
-    src/render/simple/shadows.cpp)
+    src/render/simple/shadows.cpp
+    src/render/simple/retained.cpp
+    src/render/simple/lamps.cpp)
 
 if(STRATA_SIMPLE_ONLY)
     set(STRATA_WITH_SDL OFF)  # nothing to fetch but glm
@@ -139,19 +141,6 @@ target_include_directories(strata_image
 strata_set_warnings(strata_image)
 
 # ---------------------------------------------------------------- engine
-# What the shader-free renderer is made of, in both builds. A STRATA_SIMPLE_ONLY
-# build compiles exactly these (plus render/simple/capi.cpp).
-set(STRATA_SIMPLE_SOURCES
-    src/capi_common.cpp
-    src/struct_layout.cpp
-    src/render/sun.cpp
-    src/render/frustum.cpp
-    src/render/scene_math.cpp
-    src/render/simple/fill.cpp
-    src/render/simple/core.cpp
-    src/render/simple/shapes.cpp
-    src/render/simple/shadows.cpp)
-
 set(STRATA_ENGINE_SOURCES
     src/core/log.cpp
     src/core/error.cpp
