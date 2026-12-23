@@ -46,6 +46,7 @@ struct SceneItem {
     // Near a lamp: where its own lights start, for each shape; 0 for none.
     uint32_t lamp[4] = {0, 0, 0, 0};
     glm::vec3 shadowTop{0.0f};  // where its fog is taken
+    uint32_t object = 0;  // a part's, in its own space, when the chip places it
 };
 
 // A ground box, kept for the shadows: lower tops first, then by its left side.
@@ -57,6 +58,7 @@ struct SceneGround {
 struct RetainedScene {
     StrataSceneOutput host{};
     bool on = false;
+    bool places = false;  // strata_set_scene_placement
 
     std::vector<StrataRenderItem> built;  // the items the memory was made from
     bool known = false;                   // built is what the last frame had
@@ -104,6 +106,10 @@ struct RetainedScene {
     bool shadowsAll = false;
     glm::vec3 sun{0.0f};   // as the frame before had it
     bool failed = false;
+    // A chip that places: the shapes all placed primitives share, and the sets
+    // of lamps (for parts, and for the terrain's), written in place.
+    uint32_t meshObject[7] = {}, boxObject = 0;
+    uint32_t sets[2] = {};
     // Items that change frame after frame: when each last did (0 never), and
     // how often since the order was started.
     std::vector<uint32_t> changedAt;

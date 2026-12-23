@@ -15,6 +15,8 @@
 
 #include "render/simple/core.hpp"
 
+#include "render/simple/parallel.hpp"
+
 namespace strata::render::simple {
 namespace {
 
@@ -382,12 +384,38 @@ bool Core::sceneShapePart(uint32_t index) {
     const SceneMeshData& mesh = meshOf(ref);
     const Part& part = partOf(ref);
     const uint32_t points = static_cast<uint32_t>(part.points.size()), faces = static_cast<uint32_t>(part.faces.size());
+    if (scene_.places) {
+        SceneItem& kept = scene_.items[index];
+        const bool fresh = kept.object == 0;
+        if (fresh) kept.object = sceneAlloc(8 + points * 12 + faces * 12);
+        if (fresh && kept.object != 0) kept.box = sceneAlloc(68) | 1u;
+        if (kept.object == 0 || kept.box <= 1u) return false;
+        if (fresh) {
+            uint8_t* to = static_cast<uint8_t*>(scene_.host.memory) + kept.object;
+            const uint32_t head[2] = {points | faces << 16, mesh.bothSides ? 1u : 0u};
+            std::memcpy(to, head, sizeof head);
+            std::memcpy(to + 8, part.points.data(), points * 12);
+            Word* face = reinterpret_cast<Word*>(to + 8 + points * 12);
+            for (uint32_t f = 0; f < faces; ++f, face += 3) {
+                std::memcpy(face, part.faces[f].corner, 4);
+                face[1] = tone(part.faces[f].color);
+                face[2] = 0;
+            }
+        }
+        float matrix[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+        for (int row = 0; row < 3 && mesh.moved; ++row) {
+            for (int c = 0; c < 4; ++c) matrix[4 * row + c] = mesh.model[c][row];
+        }
+        const uint32_t set = scene_.sets[part.kind == kTerrainItem ? 1 : 0];
+        scenePlacement(kept.box & ~1u, kept.object, mesh.unlit ? 0u : 1u, 0xFFFFFFu, mesh.unlit ? scene_.white : set,
+                       matrix);
+        return true;
+    }
     uint32_t& at = scene_.items[index].box;
     const bool fresh = at == 0;
     if (fresh) at = sceneAlloc(8 + points * 12 + faces * 12);
     if (at == 0) return false;
     uint8_t* to = static_cast<uint8_t*>(scene_.host.memory) + at;
-    partScratch_.resize(points);
     placePart(ref, reinterpret_cast<glm::vec3*>(to + 8));
     if (!fresh) return true;  // its faces are as they were
     const uint32_t head[2] = {points | faces << 16, mesh.bothSides ? 1u : 0u};
@@ -444,6 +472,8 @@ void Core::sceneParts() {
     int budget = night_ ? kLightBudget / 3 : kLightBudget;  // most of it is dark
     const size_t n = parts_.size();
     const size_t start = partNext_ % n;
+    size_t most = 0;
+    laneList_.clear();
     for (size_t k = 0; k < n; ++k) {
         const size_t j = (start + k) % n;
         if (partDirty_[j] == 0 || (partDirty_[j] == 1 && budget <= 0)) continue;
@@ -455,21 +485,82 @@ void Core::sceneParts() {
         }
         partDirty_[j] = 0;
         if (meshOf(ref).unlit) continue;
-        partScratch_.resize(part.points.size());
-        placePart(ref, partScratch_.data());
-        lightPart(ref, partScratch_.data(), partLight_.data() + ref.first);
+        most = std::max(most, part.points.size());
+        laneList_.push_back(static_cast<uint32_t>(j));
         ++partStamp_[j];
     }
+    for (std::vector<glm::vec3>& scratch : laneScratch_) scratch.resize(std::max(scratch.size(), most));
+    inLanes([this](int lane) {
+        glm::vec3* points = laneScratch_[lane].data();
+        for (size_t k = static_cast<size_t>(lane); k < laneList_.size(); k += kLanes) {
+            const PartRef& ref = parts_[laneList_[k]];
+            placePart(ref, points);
+            lightPart(ref, points, partLight_.data() + ref.first);
+        }
+    });
     std::vector<uint32_t>& seen = slotStamp_[s.now];
+    laneList_.clear();
     for (size_t j = 0; j < n; ++j) {
         if (seen[j] == partStamp_[j]) continue;
         seen[j] = partStamp_[j];
-        uint8_t* to = lights + (s.partBase + parts_[j].first) * 12;
-        const glm::vec3* from = partLight_.data() + parts_[j].first;
-        if (night_) {
-            for (size_t f = 0; f < partOf(parts_[j]).faces.size(); ++f) putLight(to + f * 12, from[f]);
-        } else {
-            std::memcpy(to, from, partOf(parts_[j]).faces.size() * 12);
+        laneList_.push_back(static_cast<uint32_t>(j));
+    }
+    inLanes([this, lights, &s](int lane) {
+        for (size_t k = static_cast<size_t>(lane); k < laneList_.size(); k += kLanes) {
+            const size_t j = laneList_[k];
+            uint8_t* to = lights + (s.partBase + parts_[j].first) * 12;
+            const glm::vec3* from = partLight_.data() + parts_[j].first;
+            if (night_) {
+                for (size_t f = 0; f < partOf(parts_[j]).faces.size(); ++f) putLight(to + f * 12, from[f]);
+            } else {
+                std::memcpy(to, from, partOf(parts_[j]).faces.size() * 12);
+            }
+        }
+    });
+}
+
+// What a chip that lights faces itself needs: the sun, the sky and the lamps
+// that light parts, 8 at most, the nearest and strongest. The terrain's has no
+// near lamps at night: their light there is the pools.
+void Core::sceneSets() {
+    RetainedScene& s = scene_;
+    const float white[3] = {1.0f, 1.0f, 1.0f};
+    std::memcpy(static_cast<uint8_t*>(s.host.memory) + s.slot[s.now] + s.lightsAt + s.white * 12, white, 12);
+    if (parts_.empty()) return;
+    for (int which = 0; which < 2; ++which) {
+        uint8_t* to = static_cast<uint8_t*>(s.host.memory) + s.sets[which];
+        float head[13] = {};  // sun, its colour, ambient, rise
+        const float a = lighting_.legacy_ambient;
+        const glm::vec3 base = sun_ ? sky_.groundAmbient + (sky_.skyAmbient - sky_.groundAmbient) * 0.5f : glm::vec3(a);
+        const glm::vec3 rise = sun_ ? (sky_.skyAmbient - sky_.groundAmbient) * 0.5f : glm::vec3(0.0f);
+        const glm::vec3 sun = sun_ ? sky_.lightColor : glm::vec3(1.0f - a);
+        for (int k = 0; k < 3; ++k) {
+            head[k] = toLight_[k];
+            head[3 + k] = sun[k];
+            head[6 + k] = base[k];
+            head[9 + k] = rise[k];
+        }
+        std::pair<float, int> near[64];
+        int n = 0;
+        for (size_t l = 0; sun_ && l < lamps_.size() && n < 64; ++l) {
+            const StrataPointLight& lamp = lamps_[l];
+            if ((which == 1 && night_ && lamp.range < kFarLamp) || !lightsParts(lamp)) continue;
+            const glm::vec3 d = glm::make_vec3(lamp.position) - eye_;
+            near[n++] = {-lamp.intensity * lamp.range * lamp.range / (1.0f + glm::dot(d, d)), static_cast<int>(l)};
+        }
+        if (n > 8) std::sort(near, near + n);
+        n = std::min(n, 8);
+        const uint32_t first[2] = {night_ ? 1u : 0u, static_cast<uint32_t>(n)};
+        const float level = 0.35f;
+        std::memcpy(to, first, 8);
+        std::memcpy(to + 8, &level, 4);
+        std::memcpy(to + 12, head, 48);
+        for (int i = 0; i < n; ++i) {
+            const StrataPointLight& l = lamps_[static_cast<size_t>(near[i].second)];
+            const float lamp[8] = {l.position[0],          l.position[1],          l.position[2],
+                                   l.range,                l.color[0] * l.intensity,
+                                   l.color[1] * l.intensity, l.color[2] * l.intensity, 0.0f};
+            std::memcpy(to + 64 + 32 * i, lamp, 32);
         }
     }
 }

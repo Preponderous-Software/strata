@@ -257,7 +257,13 @@ bool Scenery::transform(uint32_t id, const float* model) {
     if (m == nullptr) return false;
     glm::mat4 to(1.0f);
     if (model != nullptr) std::memcpy(&to[0][0], model, sizeof to);
-    if (std::memcmp(&to, &m->model, sizeof to) == 0) return true;
+    // Word by word: the library's memcmp goes byte by byte, and most of a
+    // game's meshes are told the same place frame after frame.
+    uint32_t a[16], b[16], differ = 0;
+    std::memcpy(a, &to, sizeof a);
+    std::memcpy(b, &m->model, sizeof b);
+    for (int i = 0; i < 16; ++i) differ |= a[i] ^ b[i];
+    if (differ == 0) return true;
     m->model = to;
     m->moved = model != nullptr;
     ++m->version;

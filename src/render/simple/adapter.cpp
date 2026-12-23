@@ -118,6 +118,10 @@ public:
         follow();
         check(core_.setSceneOutput(output));
     }
+    void setScenePlacement(bool enabled) override {
+        follow();
+        core_.setScenePlacement(enabled);
+    }
     void indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) override {
         *pixels = core_.picture();
         *width = core_.width();

@@ -16,11 +16,15 @@
 
 #include "render/simple/core.hpp"
 
+#include "render/simple/parallel.hpp"
+
 namespace strata::render::simple {
 namespace {
 
 constexpr uint32_t kBlock = 88, kEntry = 8, kHead = 8, kPoint = 12, kFace = 12, kLight = 12, kSkyStride = 64;
 constexpr uint32_t kBothSides = 1;
+// Placed objects: an odd entry, a placement's bytes and flags, a set of lamps.
+constexpr uint32_t kPlaced = 1, kPlacement = 68, kFloored = 2, kSet = 64 + 8 * 32;
 constexpr uint8_t kNoCorner = 255;
 constexpr int kSkyBand = 8;
 // A level of detail's box instead.
@@ -123,6 +127,11 @@ StrataStatus Core::setSceneOutput(const StrataSceneOutput* output) {
     return STRATA_OK;
 }
 
+void Core::setScenePlacement(bool enabled) {
+    if (enabled != scene_.places) scene_.built.clear();  // laid out another way
+    scene_.places = enabled;
+}
+
 uint32_t Core::sceneAlloc(uint32_t bytes) {
     if (scene_.used + bytes > scene_.host.capacity) {
         scene_.failed = true;
@@ -151,6 +160,15 @@ bool Core::sceneLayout() {
     s.slot[1] = sceneAlloc(slot);
     s.nothing = sceneAlloc(kHead);
     if (!s.failed) std::memset(static_cast<uint8_t*>(s.host.memory) + s.nothing, 0, kHead);
+    std::fill(std::begin(s.meshObject), std::end(s.meshObject), 0u);
+    s.boxObject = 0;
+    discHeld_[0].clear();
+    discHeld_[1].clear();
+    s.sets[0] = s.sets[1] = 0;
+    if (s.places) {
+        s.sets[0] = sceneAlloc(kSet);
+        s.sets[1] = sceneAlloc(kSet);
+    }
     s.overlayAt[0] = s.overlayAt[1] = 0;
     s.discAt[0] = s.discAt[1] = 0;
     s.width = width_;
@@ -162,6 +180,21 @@ bool Core::sceneLayout() {
 // they are first listed.
 bool Core::sceneRebuild() {
     RetainedScene& s = scene_;
+    for (Mesh* mesh : {&cylinder_, &capsule_[0], &capsule_[1], &capsule_[2], &sphere_[0], &sphere_[1], &sphere_[2]}) {
+        if (mesh->number.size() == mesh->vertices.size()) continue;
+        mesh->number.resize(mesh->vertices.size());
+        mesh->numbered.clear();
+        for (size_t i = 0; i < mesh->vertices.size(); ++i) {
+            const MeshVertex& v = mesh->vertices[i];
+            size_t k = 0;
+            for (; k < mesh->numbered.size(); ++k) {
+                const MeshVertex& w = mesh->vertices[mesh->numbered[k]];
+                if (v.x == w.x && v.y + v.cap == w.y + w.cap && v.z == w.z) break;
+            }
+            if (k == mesh->numbered.size()) mesh->numbered.push_back(static_cast<uint8_t>(i));
+            mesh->number[i] = static_cast<uint8_t>(k);
+        }
+    }
     floor_ = hasGround_ && eye_.y > groundY_ ? groundY_ : -1e30f;
     s.items.assign(items_.size(), SceneItem{});
     sceneLampRoom();
@@ -246,16 +279,35 @@ bool Core::sceneChanges() {
     }
     glm::vec3 circle[8];
     shadowCircle(circle);
+    laneList_.clear();
     for (const uint32_t i : changed) {
         s.built[i] = items_[i];
         SceneItem& item = s.items[i];
         item.shadowBuilt = false;
         for (int shape = 0; shape <= kBoxShape; ++shape) {
             const uint32_t at = shape == kBoxShape ? item.box : item.mesh[shape];
-            if (at != 0 && !sceneShape(i, shape)) return false;
+            if (at == 0) continue;
+            // One that has its place and shares nothing is left for the lanes.
+            int which = 0;
+            const bool alone = made(items_[i]) ? shape == kBoxShape
+                                              : item.lamp[shape] == 0 &&
+                                                    (!s.places || (at & kPlaced) != 0) &&
+                                                    (shape == kBoxShape ||
+                                                    (sceneMesh(items_[i], shape, which) != nullptr &&
+                                                     (s.meshes & 1u << which) != 0));
+            if (alone) {
+                laneList_.push_back(i << 2 | static_cast<uint32_t>(shape));
+            } else if (!sceneShape(i, shape)) {
+                return false;
+            }
         }
         if (item.casts && shadowsNow() && !sceneShadow(i, circle)) return false;
     }
+    inLanes([this](int lane) {
+        for (size_t k = static_cast<size_t>(lane); k < laneList_.size(); k += kLanes) {
+            sceneShape(laneList_[k] >> 2, static_cast<int>(laneList_[k] & 3u));
+        }
+    });
     if (allMoving) {
         ++s.stale;  // the order catches up a piece a frame
     } else {
@@ -271,6 +323,9 @@ bool Core::sceneShape(uint32_t index, int shape) {
     SceneItem& kept = scene_.items[index];
     Box box = boxOf(item);
     const bool ground = isGround(item, box);
+    if (scene_.places && !ground && index < scene_.changedAt.size() && scene_.changedAt[index] != 0) {
+        return scenePlace(index, shape);
+    }
     if (!ground) box.min.y = std::max(box.min.y, floor_);
     const uint32_t color = tone(rgb(item.color));
     ObjectWriter object;
@@ -304,11 +359,21 @@ bool Core::sceneShape(uint32_t index, int shape) {
         const glm::vec3 centre(item.position[0], item.position[1], item.position[2]);
         const glm::vec3 scale(std::fabs(item.scale[0]), std::fabs(item.scale[1]), std::fabs(item.scale[2]));
         int number[kMaxMeshVertices];
-        for (size_t i = 0; i < mesh.vertices.size(); ++i) {
-            const MeshVertex& v = mesh.vertices[i];
+        auto place = [&](const MeshVertex& v) {
             glm::vec3 world = centre + glm::vec3(v.x, v.y + v.cap, v.z) * scale;
             world.y = std::max(world.y, floor_);
-            number[i] = object.point(world);
+            return world;
+        };
+        // Above the floor and with a size each way, which vertices fall
+        // together is the mesh's alone, and is known.
+        if (box.min.y > floor_ && std::min(scale.x, std::min(scale.y, scale.z)) > 1e-3f) {
+            for (size_t i = 0; i < mesh.vertices.size(); ++i) number[i] = mesh.number[i];
+            for (const uint8_t i : mesh.numbered) {
+                const glm::vec3 world = place(mesh.vertices[i]);
+                std::memcpy(object.points[object.pointCount++], &world.x, 12);
+            }
+        } else {
+            for (size_t i = 0; i < mesh.vertices.size(); ++i) number[i] = object.point(place(mesh.vertices[i]));
         }
         uint32_t faces = 0;
         for (size_t f = 0; f < mesh.faces.size(); ++f) {
@@ -328,6 +393,90 @@ bool Core::sceneShape(uint32_t index, int shape) {
     if (at == 0) at = sceneAlloc(room);
     if (at == 0) return false;
     object.write(static_cast<uint8_t*>(scene_.host.memory) + at, 0);
+    sceneShapeLamps(index, shape);
+    return true;
+}
+
+void Core::scenePlacement(uint32_t at, uint32_t object, uint32_t flags, uint32_t tint, uint32_t light,
+                          const float* matrix) {
+    uint8_t* to = static_cast<uint8_t*>(scene_.host.memory) + at;
+    const uint32_t words[4] = {object, flags, tint, light};
+    std::memcpy(to, words, 16);
+    std::memcpy(to + 16, matrix, 48);
+    std::memcpy(to + 64, &floor_, 4);
+}
+
+// The same item as a placement: the shape lies once, in its own space, and
+// only where it is, its colour and its lights are written.
+bool Core::scenePlace(uint32_t index, int shape) {
+    const StrataRenderItem& item = items_[index];
+    SceneItem& kept = scene_.items[index];
+    int which = 0;
+    const Mesh* mesh = sceneMesh(item, shape, which);
+    uint32_t& shared = mesh == nullptr ? scene_.boxObject : scene_.meshObject[which];
+    if (shared == 0) {
+        ObjectWriter object;
+        if (mesh == nullptr) {
+            for (int k = 0; k < 8; ++k) {
+                for (int axis = 0; axis < 3; ++axis) object.points[k][axis] = (k >> axis & 1) != 0 ? 0.5f : -0.5f;
+            }
+            object.pointCount = 8;
+            for (int f = 0; f < 6; ++f) {
+                const int at[4] = {kCubeFaces[f][0], kCubeFaces[f][1], kCubeFaces[f][2], kCubeFaces[f][3]};
+                object.face(at, 4, 0xFFFFFFu, static_cast<uint32_t>(f));
+            }
+        } else {
+            for (const uint8_t i : mesh->numbered) {
+                const MeshVertex& v = mesh->vertices[i];
+                put(reinterpret_cast<uint8_t*>(object.points[object.pointCount++]), glm::vec3(v.x, v.y + v.cap, v.z));
+            }
+            for (size_t f = 0; f < mesh->faces.size(); ++f) {
+                const MeshFace& face = mesh->faces[f];
+                for (int i = 1; i + 1 < face.count; i += 2) {
+                    int corner[4] = {mesh->number[face.index[0]], mesh->number[face.index[i]],
+                                     mesh->number[face.index[i + 1]], 0};
+                    const bool four = i + 2 < face.count;
+                    if (four) corner[3] = mesh->number[face.index[i + 2]];
+                    object.face(corner, four ? 4 : 3, 0xFFFFFFu, static_cast<uint32_t>(f));
+                }
+            }
+        }
+        shared = sceneAlloc(object.size());
+        if (shared == 0) return false;
+        object.write(static_cast<uint8_t*>(scene_.host.memory) + shared, 0);
+    }
+    if (mesh != nullptr && (scene_.meshes & 1u << which) == 0) {
+        scene_.meshes |= 1u << which;
+        scene_.lit[0] = scene_.lit[1] = 0;
+    }
+    uint32_t& at = shape == kBoxShape ? kept.box : kept.mesh[shape];
+    if ((at & kPlaced) == 0) {
+        const uint32_t record = sceneAlloc(kPlacement);
+        if (record == 0) return false;
+        at = record | kPlaced;
+    }
+    float matrix[12] = {};
+    if (mesh == nullptr) {
+        const Box box = boxOf(item);
+        for (int axis = 0; axis < 3; ++axis) {
+            matrix[5 * axis] = box.max[axis] - box.min[axis];
+            matrix[4 * axis + 3] = box.min[axis] + 0.5f * matrix[5 * axis];
+        }
+    } else {
+        for (int axis = 0; axis < 3; ++axis) {
+            matrix[5 * axis] = std::fabs(item.scale[axis]);
+            matrix[4 * axis + 3] = item.position[axis];
+        }
+    }
+    const uint32_t light = kept.lamp[shape] != 0 || mesh == nullptr ? kept.lamp[shape] : meshLights_[which];
+    scenePlacement(at & ~kPlaced, shared, kFloored, tone(rgb(item.color)), light, matrix);
+    sceneShapeLamps(index, shape);
+    return true;
+}
+
+// What a lamp gives something that stands near one, after it was built again.
+void Core::sceneShapeLamps(uint32_t index, int shape) {
+    SceneItem& kept = scene_.items[index];
     if (kept.lamp[shape] != 0) {
         // Out of every lamp's reach now as before, its lights stay as they are.
         const size_t faces = shape == kBoxShape ? 6u : 0u;
@@ -344,7 +493,6 @@ bool Core::sceneShape(uint32_t index, int shape) {
             }
         }
     }
-    return true;
 }
 
 // What a face of each direction is lit with, for the meshes in use.
@@ -1032,7 +1180,11 @@ StrataStatus Core::sceneFrame() {
     if (s.host.ready != nullptr) s.host.ready(s.host.user);
     sceneShadows();
     sceneLights();  // after the order, which may bring a mesh into use
-    sceneParts();
+    if (s.places) {
+        sceneSets();
+    } else {
+        sceneParts();
+    }
     sceneWrite();
     if (s.failed) return refuse(STRATA_ERROR_INTERNAL, full);
     s.host.draw(s.host.user, s.slot[s.now]);

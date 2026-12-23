@@ -191,6 +191,7 @@ void Engine::setTriangleOutput(StrataTriangleOutput output, void* user) {
 void Engine::setSceneOutput(const StrataSceneOutput* output) {
     impl_->renderer->setSceneOutput(output);
 }
+void Engine::setScenePlacement(bool enabled) { impl_->renderer->setScenePlacement(enabled); }
 void Engine::indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes) {
     impl_->renderer->indexedPicture(pixels, width, height, strideBytes);
 }

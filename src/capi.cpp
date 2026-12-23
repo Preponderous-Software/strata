@@ -10,6 +10,7 @@
 #include <new>
 #include <string>
 
+#include "render/simple/parallel.hpp"
 #include "core/error.hpp"
 #include "core/log.hpp"
 #include "capi_common.hpp"
@@ -454,6 +455,15 @@ StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutp
 StrataStatus strata_set_scene_output(StrataEngine* engine, const StrataSceneOutput* output) {
     if (!engine) return invalid("engine is NULL");
     return guard([&] { engine->engine->setSceneOutput(output); });
+}
+
+StrataStatus strata_set_scene_placement(StrataEngine* engine, int32_t enabled) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setScenePlacement(enabled != 0); });
+}
+
+void strata_set_parallel(StrataParallelRun run, void* user) {
+    strata::render::simple::parallelHost() = {run, user};
 }
 
 StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels, int32_t* out_width,

@@ -30,7 +30,7 @@ from ctypes import (
 #: The major version this binding was written against (STRATA_ABI_VERSION).
 ABI_VERSION = 1
 #: The newest minor whose additions this binding declares (STRATA_ABI_MINOR).
-ABI_MINOR = 30
+ABI_MINOR = 31
 
 # ---------------------------------------------------------------- status
 
@@ -560,6 +560,8 @@ FUNCTIONS = {
     "strata_set_indexed_target": (28, _status, [_engine, _p(c_uint8), c_int32, c_int32]),
     "strata_set_triangle_output": (28, _status, [_engine, c_void_p, c_void_p]),
     "strata_set_scene_output": (29, _status, [_engine, c_void_p]),
+    "strata_set_scene_placement": (31, _status, [_engine, c_int32]),
+    "strata_set_parallel": (31, None, [c_void_p, c_void_p]),
     "strata_get_indexed_picture": (28, _status, [_engine, _p(_p(c_uint8)), _p(c_int32), _p(c_int32), _p(c_int32)]),
     "strata_get_indexed_palette": (28, _status, [_engine, _p(c_uint8), c_int32]),
     "strata_get_raster_counts": (28, _status, [_engine, _p(c_uint32)]),

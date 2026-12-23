@@ -74,3 +74,5 @@
 #pragma GCC poison strata_set_overlay_order STRATA_OVERLAY_ORDER_RECTS_FIRST STRATA_OVERLAY_ORDER_SUBMISSION
 
 #endif  // STRATA_KIT_ABI_FLOOR_H
+// ABI 1.31
+#pragma GCC poison strata_set_parallel strata_set_scene_placement StrataRangeJob StrataParallelRun

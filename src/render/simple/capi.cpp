@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <new>
 
+#include "render/simple/parallel.hpp"
 #include "capi_common.hpp"
 #include "render/scene_math.hpp"
 #include "render/simple/core.hpp"
@@ -198,6 +199,16 @@ StrataStatus strata_set_indexed_target(StrataEngine* engine, uint8_t* pixels, in
 StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutput output, void* user) {
     if (!engine) return invalid("engine is NULL");
     engine->core.setTriangleOutput(output, user);
+    return STRATA_OK;
+}
+
+void strata_set_parallel(StrataParallelRun run, void* user) {
+    strata::render::simple::parallelHost() = {run, user};
+}
+
+StrataStatus strata_set_scene_placement(StrataEngine* engine, int32_t enabled) {
+    if (!engine) return invalid("engine is NULL");
+    engine->core.setScenePlacement(enabled != 0);
     return STRATA_OK;
 }
 

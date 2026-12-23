@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+Placing and lighting on the host's chip, and a second core (ABI 1.31, compatible).
+
+- `strata_set_scene_placement`, off by default: for a chip that also places
+  objects and lights their faces. Primitives that move and mesh parts then lie
+  once in the scene memory in their own space, and a frame writes only where
+  each is, its tint and the lamps (the layout is in `strata.h`). Night discs
+  are then made anew half as often, all but the strongest lamp's pool.
+- `strata_set_parallel`, unset by default: the simple renderer's host scene
+  shares work with a second thread the host provides. The results are the same.
+
 Meshes, terrain, points and lines in the simple renderer (ABI 1.30, compatible).
 
 - `strata_add_mesh`, `strata_add_textured_mesh` (no texture), the mesh
