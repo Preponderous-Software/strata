@@ -66,6 +66,7 @@ public:
     // ABI 1.28, the indexed picture: only the simple renderer has one.
     virtual void setIndexedTarget(uint8_t* pixels, size_t capacityBytes, int32_t strideBytes);
     virtual void setTriangleOutput(StrataTriangleOutput output, void* user);
+    virtual void setSceneOutput(const StrataSceneOutput* output);  // ABI 1.29
     virtual void indexedPicture(const uint8_t** pixels, int32_t* width, int32_t* height, int32_t* strideBytes);
     virtual void indexedPalette(uint8_t rgb[768]) const;
     virtual void rasterCounts(uint32_t counts[4]) const;

@@ -4,11 +4,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include <glm/gtc/type_ptr.hpp>
 
 namespace strata::render::simple {
 namespace {
+
+// In days: about eight minutes.
+constexpr float kLightStep = 0.0055f;
 
 bool finite(const float* v, int n) {
     for (int i = 0; i < n; ++i) {
@@ -133,21 +137,40 @@ StrataStatus Core::beginFrame(const StrataFrameDesc& desc) {
     if (frameOpen_) return refuse(STRATA_ERROR_INVALID_STATE, "begin_frame called twice without end_frame");
     frame_ = desc;
     frameOpen_ = true;
-    items_.clear();
+    submitted_ = 0;
+    handedOver_ = false;
     stats_ = StrataFrameStats{};
     return STRATA_OK;
 }
 
 StrataStatus Core::submit(const StrataRenderItem* items, size_t count) {
     if (!frameOpen_) return refuse(STRATA_ERROR_INVALID_STATE, "submit_primitives called outside begin_frame/end_frame");
-    for (size_t i = 0; i < count; ++i) {
+    handedOver_ = true;
+    size_t i = 0;
+    // A scene as it was is passed over in one go.
+    while (i < count && submitted_ < items_.size() && sceneSame(items_[submitted_], items[i])) {
+        ++submitted_;
+        ++i;
+    }
+    for (; i < count; ++i) {
         const StrataRenderItem& item = items[i];
+        // (the one already there was checked when it came)
+        if (submitted_ < items_.size() && sceneSame(items_[submitted_], item)) {
+            ++submitted_;
+            continue;
+        }
         if (item.kind < 0 || item.kind >= STRATA_PRIMITIVE_KIND_COUNT || !finite(item.position, 3) ||
             !finite(item.scale, 3) || !finite(item.color, 3)) {
             ++stats_.items_rejected;
             continue;
         }
-        items_.push_back(item);
+        if (submitted_ < items_.size()) {
+            items_[submitted_] = item;
+        } else {
+            items_.push_back(item);
+        }
+        ++submitted_;
+        itemsChanged_ = true;
     }
     return STRATA_OK;
 }
@@ -156,12 +179,23 @@ StrataStatus Core::endFrame() {
     if (!frameOpen_) return refuse(STRATA_ERROR_INVALID_STATE, "end_frame called without begin_frame");
     frameOpen_ = false;
     canvas_.counts = FillCounts{};
+    if (!handedOver_ && scene_.on && scene_.host.keep_items != 0) submitted_ = items_.size();
+    if (submitted_ != items_.size()) {
+        items_.resize(submitted_);
+        itemsChanged_ = true;
+    }
     if (width_ <= 0 || height_ <= 0) return STRATA_OK;
     prepareFrame();
+    if (scene_.on) return sceneFrame();
+    scene_.known = false;
+    // What follows takes the lists a half-made order is in.
+    scene_.step = RetainedScene::Step::none;
+    scene_.valid = false;
     drawSky();
     collect();
     drawGround();
     drawShadows();
+    drawPools();
     drawObjects();
     if (canvas_.hasOutput()) canvas_.flush();
     stats_.draw_calls = static_cast<int32_t>(canvas_.counts.polygons);
@@ -181,14 +215,32 @@ void Core::prepareFrame() {
     sun_ = lighting_.mode == STRATA_LIGHTING_SUN;
     fog_ = sun_ && lighting_.fog != 0;
     if (sun_) {
-        sky_ = hasSunDirection_ ? evaluateSkyForSun(sunDirection_)
-                                : evaluateSky(lighting_.time_of_day, lighting_.latitude_degrees);
-        applyLightLevels(sky_, levels_);
+        // The same sun as last time is the same sky: no sums to do.
+        const glm::vec3 sun = hasSunDirection_ ? sunDirection_ : glm::vec3(0.0f);
+        // A host's scene takes a new light only when the day has moved on by
+        // a few minutes: the whole table and the sky are worked out from it.
+        StrataLighting lighting = lighting_;
+        if (scene_.on && skyKnown_ && std::fabs(lighting.time_of_day - skyFrom_.time_of_day) < kLightStep) {
+            lighting.time_of_day = skyFrom_.time_of_day;
+        }
+        if (!skyKnown_ || std::memcmp(&skyFrom_, &lighting, sizeof lighting) != 0 ||
+            std::memcmp(&skyLevels_, &levels_, sizeof levels_) != 0 || std::memcmp(&skySun_, &sun, sizeof sun) != 0) {
+            sky_ = hasSunDirection_ ? evaluateSkyForSun(sunDirection_)
+                                    : evaluateSky(lighting_.time_of_day, lighting_.latitude_degrees);
+            applyLightLevels(sky_, levels_);
+            skyFrom_ = lighting_;
+            skyLevels_ = levels_;
+            skySun_ = sun;
+            skyKnown_ = true;
+            ++scene_.light;
+        }
         toLight_ = sky_.toLight;
         // The engine's fog: from 0.35 of the far plane to the far plane.
         fogStart_ = camera_.far_plane * 0.35f;
         fogScale_ = 1.0f / std::max(camera_.far_plane - fogStart_, 1e-3f);
     } else {
+        skyKnown_ = false;
+        ++scene_.light;
         toLight_ = -glm::normalize(glm::vec3(lighting_.legacy_direction[0], lighting_.legacy_direction[1],
                                              lighting_.legacy_direction[2]));
     }
@@ -247,8 +299,9 @@ glm::vec3 Core::skyAt(float y) const {
     const float at = std::sqrt(std::min(std::max(dirY, 0.0f), 1.0f)) * static_cast<float>(kSkySteps);
     const int step = static_cast<int>(at);
     const float curve = skyCurve_[step] + (skyCurve_[step + 1] - skyCurve_[step]) * (at - static_cast<float>(step));
-    return dirY >= 0.0f ? glm::mix(sky_.horizon, sky_.zenith, curve)
-                        : glm::mix(sky_.horizon, sky_.groundAmbient, std::min(-dirY * 3.0f, 1.0f));
+    return dirY >= 0.0f
+                                ? glm::mix(sky_.horizon, sky_.zenith, curve)
+                                : glm::mix(sky_.horizon, sky_.groundAmbient, std::min(-dirY * 3.0f, 1.0f));
 }
 
 glm::vec3 Core::lightOn(const glm::vec3& normal, float shadow) const {
@@ -321,31 +374,22 @@ void Core::polygon(const glm::vec3* clips, int n, const Pattern& pattern, bool c
     canvas_.fillConvex(xs, ys, n, pattern);
 }
 
-// Sorts this frame's items into the ground (low flat boxes) and the objects in
-// view, each with its box and screen bounds.
-void Core::collect() {
-    ground_.clear();
-    objects_.clear();
-    // Room for every item at once, so a new view never has to grow a list.
-    ground_.reserve(items_.size());
-    byMinX_.reserve(items_.size());
-    objects_.reserve(items_.size());
-    byX_.reserve(items_.size());
-    ready_.reserve(items_.size());
-    edges_.reserve(items_.size() * 16);
+Core::Box Core::boxOf(const StrataRenderItem& item) {
+    const glm::vec3 centre(item.position[0], item.position[1], item.position[2]);
+    glm::vec3 half(std::fabs(item.scale[0]) * 0.5f, std::fabs(item.scale[1]) * 0.5f,
+                   std::fabs(item.scale[2]) * 0.5f);
+    if (item.kind == STRATA_PRIMITIVE_CYLINDER || item.kind == STRATA_PRIMITIVE_CAPSULE) half.y *= 2.0f;
+    return Box{centre - half, centre + half};
+}
+
+bool Core::flat(const StrataRenderItem& item, const Box& box) {
+    return item.kind == STRATA_PRIMITIVE_CUBE &&
+           std::fabs(item.scale[1]) <= 0.25f * std::min(std::fabs(item.scale[0]), std::fabs(item.scale[2])) &&
+           box.min.y <= 0.6f;
+}
+
+void Core::findGround() {
     hasGround_ = false;
-    auto boxOf = [](const StrataRenderItem& item) {
-        const glm::vec3 centre(item.position[0], item.position[1], item.position[2]);
-        glm::vec3 half(std::fabs(item.scale[0]) * 0.5f, std::fabs(item.scale[1]) * 0.5f,
-                       std::fabs(item.scale[2]) * 0.5f);
-        if (item.kind == STRATA_PRIMITIVE_CYLINDER || item.kind == STRATA_PRIMITIVE_CAPSULE) half.y *= 2.0f;
-        return Box{centre - half, centre + half};
-    };
-    auto flat = [](const StrataRenderItem& item, const Box& box) {
-        return item.kind == STRATA_PRIMITIVE_CUBE &&
-               std::fabs(item.scale[1]) <= 0.25f * std::min(std::fabs(item.scale[0]), std::fabs(item.scale[2])) &&
-               box.min.y <= 0.6f;
-    };
     // The ground's height is that of the widest low flat box.
     float widest = 0.0f, covered = 0.0f;
     for (const StrataRenderItem& item : items_) {
@@ -369,58 +413,79 @@ void Core::collect() {
     // Too little cover leaves holes; too much means boxes on top of each other.
     tiled_ = hasGround_ && covered > 0.999f * whole && covered < 1.001f * whole;
     floor_ = hasGround_ && eye_.y > groundY_ ? groundY_ : -1e30f;
+}
+
+// Screen bounds of the box, from its centre and half axes in clip space. They
+// also say whether it is in view at all, or within margin dots of it.
+bool Core::bound(Object& object, float margin) const {
+    const Box& box = object.box;
+    const glm::vec3 middle = (box.min + box.max) * 0.5f, half = box.max - middle;
+    const glm::vec3 c = clip(middle);
+    const glm::vec3 ax = glm::vec3(viewProj_[0][0], viewProj_[0][1], viewProj_[0][3]) * half.x;
+    const glm::vec3 ay = glm::vec3(viewProj_[1][0], viewProj_[1][1], viewProj_[1][3]) * half.y;
+    const glm::vec3 az = glm::vec3(viewProj_[2][0], viewProj_[2][1], viewProj_[2][3]) * half.z;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    int behind = 0;
+    const glm::vec3 sides[4] = {c - ax - ay, c + ax - ay, c - ax + ay, c + ax + ay};
+    for (int k = 0; k < 8; ++k) {
+        const glm::vec3 p = k < 4 ? sides[k] - az : sides[k - 4] + az;
+        if (p.z < nearW_) {
+            ++behind;
+            continue;
+        }
+        const float inverse = 1.0f / p.z;
+        const float x = p.x * inverse, y = p.y * inverse;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    if (behind == 8) return false;
+    const float mx = margin / halfWidth_, my = margin / halfHeight_;
+    if (behind > 0) {  // crosses the eye's plane: it may cover anything
+        x0 = y0 = -1e9f;
+        x1 = y1 = 1e9f;
+    } else if (x1 < -1.0f - mx || x0 > 1.0f + mx || y1 < -1.0f - my || y0 > 1.0f + my) {
+        return false;
+    }
+    object.x0 = halfWidth_ + x0 * halfWidth_;
+    object.x1 = halfWidth_ + x1 * halfWidth_;
+    object.y0 = halfHeight_ - y1 * halfHeight_;
+    object.y1 = halfHeight_ - y0 * halfHeight_;
+    return true;
+}
+
+// Sorts this frame's items into the ground (low flat boxes) and the objects in
+// view, each with its box and screen bounds.
+void Core::collect() {
+    ground_.clear();
+    objects_.clear();
+    // Room for every item at once, so a new view never has to grow a list.
+    ground_.reserve(items_.size());
+    byMinX_.reserve(items_.size());
+    objects_.reserve(items_.size());
+    byX_.reserve(items_.size());
+    ready_.reserve(items_.size());
+    edges_.reserve(items_.size() * 16);
+    findGround();
     for (size_t i = 0; i < items_.size(); ++i) {
         const StrataRenderItem& item = items_[i];
-        Box box = boxOf(item);
-        // Screen bounds of the box, from its centre and half axes in clip space.
-        // They also say whether it is in view at all.
-        const bool isGround = hasGround_ && flat(item, box) && box.max.y <= groundY_ + 0.3f;
-        if (!isGround && box.max.y <= floor_) continue;
-        const glm::vec3 centre = (box.min + box.max) * 0.5f, d = centre - eye_;
-        Box seen = box;
-        if (!isGround) seen.min.y = std::max(box.min.y, floor_);
-        const glm::vec3 middle = (seen.min + seen.max) * 0.5f, half = seen.max - middle;
-        const glm::vec3 c = clip(middle);
-        const glm::vec3 ax = glm::vec3(viewProj_[0][0], viewProj_[0][1], viewProj_[0][3]) * half.x;
-        const glm::vec3 ay = glm::vec3(viewProj_[1][0], viewProj_[1][1], viewProj_[1][3]) * half.y;
-        const glm::vec3 az = glm::vec3(viewProj_[2][0], viewProj_[2][1], viewProj_[2][3]) * half.z;
-        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-        int behind = 0;
-        const glm::vec3 sides[4] = {c - ax - ay, c + ax - ay, c - ax + ay, c + ax + ay};
-        for (int k = 0; k < 8; ++k) {
-            const glm::vec3 p = k < 4 ? sides[k] - az : sides[k - 4] + az;
-            if (p.z < nearW_) {
-                ++behind;
-                continue;
-            }
-            const float inverse = 1.0f / p.z;
-            const float x = p.x * inverse, y = p.y * inverse;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-        }
-        if (behind == 8) continue;
-        if (behind > 0) {  // crosses the eye's plane: it may cover anything
-            x0 = y0 = -1e9f;
-            x1 = y1 = 1e9f;
-        } else if (x1 < -1.0f || x0 > 1.0f || y1 < -1.0f || y0 > 1.0f) {
-            continue;
-        }
-        ++stats_.instances;
-        ++stats_.instances_per_kind[item.kind];
-        if (isGround) {
-            ground_.push_back({static_cast<uint32_t>(i), box, glm::dot(d, d)});
-            continue;
-        }
+        const Box box = boxOf(item);
+        const bool onTheGround = isGround(item, box);
+        if (!onTheGround && box.max.y <= floor_) continue;
+        const glm::vec3 d = (box.min + box.max) * 0.5f - eye_;
         Object object;
         object.item = static_cast<uint32_t>(i);
-        object.box = seen;
+        object.box = box;
+        if (!onTheGround) object.box.min.y = std::max(box.min.y, floor_);
         object.distance = glm::dot(d, d);
-        object.x0 = halfWidth_ + x0 * halfWidth_;
-        object.x1 = halfWidth_ + x1 * halfWidth_;
-        object.y0 = halfHeight_ - y1 * halfHeight_;
-        object.y1 = halfHeight_ - y0 * halfHeight_;
+        if (!bound(object, 0.0f)) continue;
+        ++stats_.instances;
+        ++stats_.instances_per_kind[item.kind];
+        if (onTheGround) {
+            ground_.push_back({object.item, box, object.distance});
+            continue;
+        }
         // Smaller than half a dot each way: it would not show.
         if (object.x1 - object.x0 < 0.5f && object.y1 - object.y0 < 0.5f) continue;
         objects_.push_back(object);
@@ -478,7 +543,7 @@ int Core::compare(const Object& a, const Object& b) const {
     return aAbove == eyeAbove ? 1 : -1;
 }
 
-void Core::drawObjects() {
+void Core::sortAcross() {
     const int count = static_cast<int>(objects_.size());
     edges_.clear();
     byX_.clear();
@@ -488,55 +553,89 @@ void Core::drawObjects() {
         const float xa = objects_[static_cast<size_t>(a)].x0, xb = objects_[static_cast<size_t>(b)].x0;
         return xa < xb || (!(xb < xa) && a < b);
     });
-    // Only objects whose screen bounds overlap need an order between them.
-    for (int i = 0; i < count; ++i) {
-        const int ia = byX_[static_cast<size_t>(i)];
-        for (int j = i + 1; j < count; ++j) {
-            const int ib = byX_[static_cast<size_t>(j)];
-            Object& a = objects_[static_cast<size_t>(ia)];
-            Object& b = objects_[static_cast<size_t>(ib)];
-            if (b.x0 >= a.x1) break;
-            if (b.y0 >= a.y1 || a.y0 >= b.y1) continue;
-            const bool aFirst = compare(a, b) < 0;
-            Object& first = aFirst ? a : b;
-            const int then = aFirst ? ib : ia;
-            edges_.push_back({then, first.firstEdge});
-            first.firstEdge = static_cast<int>(edges_.size()) - 1;
-            ++objects_[static_cast<size_t>(then)].waiting;
-        }
+}
+
+// Only objects whose screen bounds overlap need an order between them.
+int Core::link(int i, float pad) {
+    const int count = static_cast<int>(objects_.size());
+    const int ia = byX_[static_cast<size_t>(i)];
+    int j = i + 1;
+    for (; j < count; ++j) {
+        const int ib = byX_[static_cast<size_t>(j)];
+        Object& a = objects_[static_cast<size_t>(ia)];
+        Object& b = objects_[static_cast<size_t>(ib)];
+        if (b.x0 >= a.x1 + pad) break;
+        if (b.y0 >= a.y1 + pad || a.y0 >= b.y1 + pad) continue;
+        const bool aFirst = compare(a, b) < 0;
+        Object& first = aFirst ? a : b;
+        const int then = aFirst ? ib : ia;
+        edges_.push_back({then, first.firstEdge});
+        first.firstEdge = static_cast<int>(edges_.size()) - 1;
+        ++objects_[static_cast<size_t>(then)].waiting;
     }
-    // Draw whatever nothing is waiting behind, farthest first.
+    return j - i;
+}
+
+// Whatever nothing is waiting behind is drawn, farthest first.
+void Core::startOrder() {
+    const int count = static_cast<int>(objects_.size());
+    for (int i = 0; i < count; ++i) {
+        if (objects_[static_cast<size_t>(i)].waiting == 0) ready_.push_back(i);
+    }
+    std::make_heap(ready_.begin(), ready_.end(), [this](int a, int b) {
+        const float da = objects_[static_cast<size_t>(a)].distance, db = objects_[static_cast<size_t>(b)].distance;
+        return da < db || (!(db < da) && a > b);
+    });
+}
+
+int Core::takeNext(int& left) {
+    const int count = static_cast<int>(objects_.size());
     auto nearer = [this](int a, int b) {
         const float da = objects_[static_cast<size_t>(a)].distance, db = objects_[static_cast<size_t>(b)].distance;
         return da < db || (!(db < da) && a > b);
     };
-    for (int i = 0; i < count; ++i) {
-        if (objects_[static_cast<size_t>(i)].waiting == 0) ready_.push_back(i);
+    int next = -1;
+    if (!ready_.empty()) {
+        std::pop_heap(ready_.begin(), ready_.end(), nearer);
+        next = ready_.back();
+        ready_.pop_back();
+    } else {  // a cycle: break it at the farthest object left
+        for (int i = 0; i < count; ++i) {
+            if (!objects_[static_cast<size_t>(i)].drawn && (next < 0 || nearer(next, i))) next = i;
+        }
     }
-    std::make_heap(ready_.begin(), ready_.end(), nearer);
-    for (int drawn = 0; drawn < count;) {
-        int next = -1;
-        if (!ready_.empty()) {
-            std::pop_heap(ready_.begin(), ready_.end(), nearer);
-            next = ready_.back();
-            ready_.pop_back();
-        } else {  // a cycle: break it at the farthest object left
-            for (int i = 0; i < count; ++i) {
-                if (!objects_[static_cast<size_t>(i)].drawn && (next < 0 || nearer(next, i))) next = i;
-            }
+    Object& object = objects_[static_cast<size_t>(next)];
+    if (object.drawn) return -1;
+    object.drawn = true;
+    --left;
+    return next;
+}
+
+void Core::release(int next) {
+    auto nearer = [this](int a, int b) {
+        const float da = objects_[static_cast<size_t>(a)].distance, db = objects_[static_cast<size_t>(b)].distance;
+        return da < db || (!(db < da) && a > b);
+    };
+    for (int e = objects_[static_cast<size_t>(next)].firstEdge; e >= 0; e = edges_[static_cast<size_t>(e)].next) {
+        const int to = edges_[static_cast<size_t>(e)].to;
+        if (--objects_[static_cast<size_t>(to)].waiting == 0 && !objects_[static_cast<size_t>(to)].drawn) {
+            ready_.push_back(to);
+            std::push_heap(ready_.begin(), ready_.end(), nearer);
         }
+    }
+}
+
+void Core::drawObjects() {
+    const int count = static_cast<int>(objects_.size());
+    sortAcross();
+    for (int i = 0; i < count; ++i) link(i, 0.0f);
+    startOrder();
+    for (int left = count; left > 0;) {
+        const int next = takeNext(left);
+        if (next < 0) continue;
         Object& object = objects_[static_cast<size_t>(next)];
-        if (object.drawn) continue;
-        object.drawn = true;
-        ++drawn;
         drawItem(items_[object.item], object);
-        for (int e = object.firstEdge; e >= 0; e = edges_[static_cast<size_t>(e)].next) {
-            const int to = edges_[static_cast<size_t>(e)].to;
-            if (--objects_[static_cast<size_t>(to)].waiting == 0 && !objects_[static_cast<size_t>(to)].drawn) {
-                ready_.push_back(to);
-                std::push_heap(ready_.begin(), ready_.end(), nearer);
-            }
-        }
+        release(next);
     }
 }
 

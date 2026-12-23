@@ -34,14 +34,18 @@ public:
     bool draw(uint8_t* pixels, int32_t capacity, int32_t stride);
     // The same frame as a list of triangles for the caller to draw.
     bool drawTriangles(StrataTriangleOutput output, void* user);
+    // The same frame for a chip that keeps the village itself: the output's
+    // draw function is called for it.
+    bool drawScene(const StrataSceneOutput& output);
     bool palette(uint8_t rgb[768]);
     bool counts(uint32_t out[4]);  // strata_get_raster_counts
     int itemCount() const { return static_cast<int>(items_.size()); }
 
 private:
-    bool frame();
+    bool frame(bool submit = true);
 
     StrataEngine* engine_ = nullptr;
+    bool handed_ = false;  // the engine has the items
     std::vector<StrataRenderItem> items_;
     int width_ = 0, height_ = 0;
     float time_ = 0.30f;  // morning

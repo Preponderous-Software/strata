@@ -7,4 +7,5 @@ exec "$cxx/build.sh" -o "$out" --heap 3m -std=c++20 -DSTRATA_SIMPLE_ONLY -DSTRAT
     -DSTRATA_VERSION_STRING='"p32"' -Iinclude -Isrc "-I${GLM:?where glm is}" \
     src/capi_common.cpp src/struct_layout.cpp src/render/sun.cpp src/render/frustum.cpp src/render/scene_math.cpp \
     src/render/simple/fill.cpp src/render/simple/core.cpp src/render/simple/shapes.cpp src/render/simple/shadows.cpp \
+    src/render/simple/retained.cpp src/render/simple/lamps.cpp \
     src/render/simple/capi.cpp examples/village-day-simple/village.cpp examples/village-day-simple/p32/main.cpp

@@ -3,9 +3,13 @@
 // (tests/golden/<scene>/simple.png). It needs no GPU. After a change that is
 // meant to move pixels, rewrite the goldens with STRATA_UPDATE_SIMPLE_GOLDENS=1.
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "image/compare.hpp"
@@ -103,7 +107,9 @@ TEST(simple_engine_answers_what_it_supports) {
     CHECK(strata_set_point_lights(engine, nullptr, 0) == STRATA_OK);
     CHECK(strata_set_terrain(engine, nullptr) == STRATA_OK);
     const StrataPointLight light{{0, 1, 0}, 5.0f, {1, 1, 1}, 1.0f, 0};
-    CHECK(strata_set_point_lights(engine, &light, 1) == STRATA_ERROR_UNSUPPORTED);
+    CHECK(strata_set_point_lights(engine, &light, 1) == STRATA_OK);
+    const StrataPointLight dark{{0, 1, 0}, 0.0f, {1, 1, 1}, 1.0f, 0};
+    CHECK(strata_set_point_lights(engine, &dark, 1) == STRATA_ERROR_INVALID_ARGUMENT);
     StrataLighting space{};
     CHECK(strata_lighting_defaults(STRATA_LIGHTING_SPACE, &space) == STRATA_OK);
     CHECK(strata_set_lighting(engine, &space) == STRATA_ERROR_UNSUPPORTED);
@@ -244,6 +250,366 @@ TEST(simple_triangle_output_draws_the_same_village) {
     drawScene(engine, scene);
     CHECK(strata_get_indexed_picture(engine, &picture, &width, &height, &stride) == STRATA_OK);
     CHECK(std::equal(own.begin(), own.end(), picture));
+    strata_destroy(engine);
+}
+
+namespace {
+
+// The triangles a host is handed or a chip would make, drawn one flat colour
+// each into a picture, so that the two can be compared dot by dot.
+struct Drawn {
+    std::vector<uint32_t> words;
+    simple::Canvas canvas;
+    simple::ColorTables tables;
+    int width = 0, height = 0;
+
+    Drawn(int w, int h) : words(static_cast<size_t>((w + 3) / 4 * h), 0u), width(w), height(h) {
+        canvas.attach(reinterpret_cast<uint8_t*>(words.data()), w, h, (w + 3) & ~3);
+    }
+    void triangle(const StrataScreenTriangle& t) {
+        float xs[3], ys[3], sum[3] = {};
+        for (int c = 0; c < 3; ++c) {
+            const StrataScreenCorner& corner = t.corner[c];
+            xs[c] = static_cast<float>(corner.x) / 16.0f;
+            ys[c] = static_cast<float>(corner.y) / 16.0f;
+            for (int k = 0; k < 3; ++k) sum[k] += static_cast<float>(corner.color >> (16 - 8 * k) & 255) / 765.0f;
+        }
+        canvas.fillConvex(xs, ys, 3, tables.pattern(sum[0], sum[1], sum[2]));
+    }
+    static void output(void* user, const StrataScreenTriangle* list, int32_t count) {
+        for (int32_t i = 0; i < count; ++i) static_cast<Drawn*>(user)->triangle(list[i]);
+    }
+    // Dots that differ by more than one of the cube's levels in a channel.
+    size_t unlike(const Drawn& other) const {
+        const auto* a = reinterpret_cast<const uint8_t*>(words.data());
+        const auto* b = reinterpret_cast<const uint8_t*>(other.words.data());
+        size_t n = 0;
+        for (size_t i = 0; i < words.size() * 4; ++i) {
+            const int p = a[i] - 128, q = b[i] - 128;
+            n += std::abs(p / 25 - q / 25) > 1 || std::abs(p / 5 % 5 - q / 5 % 5) > 1 || std::abs(p % 5 - q % 5) > 1;
+        }
+        return n;
+    }
+    size_t differing(const Drawn& other) const {
+        const auto* a = reinterpret_cast<const uint8_t*>(words.data());
+        const auto* b = reinterpret_cast<const uint8_t*>(other.words.data());
+        size_t n = 0;
+        for (size_t i = 0; i < words.size() * 4; ++i) n += a[i] != b[i];
+        return n;
+    }
+};
+
+// What the P32's chip does with a scene, the plain way.
+struct Chip {
+    std::vector<uint32_t> memory = std::vector<uint32_t>(1 << 18, 0u);
+    Drawn* to = nullptr;
+    int draws = 0, waits = 0;
+    bool sound = true;  // every place named was inside the memory
+
+    uint32_t word(uint32_t at) {
+        if (at % 4 != 0 || at / 4 >= memory.size()) {
+            sound = false;
+            return 0;
+        }
+        return memory[at / 4];
+    }
+    float real(uint32_t at) {
+        const uint32_t w = word(at);
+        float f;
+        std::memcpy(&f, &w, 4);
+        return f;
+    }
+    void draw(uint32_t block) {
+        ++draws;
+        float m[12];
+        for (int i = 0; i < 12; ++i) m[i] = real(block + 4 * static_cast<uint32_t>(i));
+        const float near = real(block + 48);
+        const uint32_t lights = word(block + 52), lightCount = word(block + 56), list = word(block + 60),
+                       count = word(block + 64), sky = word(block + 68), skyCount = word(block + 72);
+        for (uint32_t i = 0; i < skyCount; ++i) {
+            StrataScreenTriangle t{};
+            for (uint32_t c = 0; c < 9; ++c) {
+                const uint32_t w = word(sky + 64 * i + 4 * c);
+                std::memcpy(reinterpret_cast<char*>(&t) + 4 * c, &w, 4);
+            }
+            to->triangle(t);
+        }
+        const float width = static_cast<float>(to->width), height = static_cast<float>(to->height);
+        for (uint32_t e = 0; e < count; ++e) {
+            const uint32_t at = word(list + 8 * e);
+            const float fog = real(list + 8 * e + 4);
+            const uint32_t points = word(at) & 0xFFFF, faces = word(at) >> 16, flags = word(at + 4);
+            sound = sound && points <= 256 && faces <= 1024;
+            std::vector<std::array<float, 3>> turned;
+            for (uint32_t p = 0; p < points; ++p) {
+                const uint32_t a = at + 8 + 12 * p;
+                const float x = real(a), y = real(a + 4), z = real(a + 8);
+                turned.push_back({m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7],
+                                  m[8] * x + m[9] * y + m[10] * z + m[11]});
+            }
+            for (uint32_t f = 0; f < faces; ++f) {
+                const uint32_t a = at + 8 + 12 * points + 12 * f;
+                const uint32_t corners = word(a), color = word(a + 4), light = word(a + 8);
+                sound = sound && light < lightCount;
+                std::vector<std::array<float, 3>> face;
+                for (int c = 0; c < 4; ++c) {
+                    const uint32_t n = corners >> (8 * c) & 255;
+                    if (c == 3 && n == 255) break;
+                    sound = sound && n < points;
+                    if (sound) face.push_back(turned[n]);
+                }
+                auto cut = [](const std::vector<std::array<float, 3>>& from, float x, float y, float w, float over) {
+                    std::vector<std::array<float, 3>> out;
+                    for (size_t i = 0; i < from.size(); ++i) {
+                        const auto& p = from[i];
+                        const auto& q = from[(i + 1) % from.size()];
+                        const float dp = x * p[0] + y * p[1] + w * p[2] + over, dq = x * q[0] + y * q[1] + w * q[2] + over;
+                        if (dp >= 0.0f) out.push_back(p);
+                        if ((dp >= 0.0f) != (dq >= 0.0f)) {
+                            const float t = dp / (dp - dq);
+                            out.push_back({p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t});
+                        }
+                    }
+                    return out;
+                };
+                face = cut(face, 0, 0, 1, -near);
+                auto dots = [&] {
+                    std::vector<std::array<float, 2>> out;
+                    for (const auto& p : face) out.push_back({p[0] / p[2], p[1] / p[2]});
+                    return out;
+                };
+                if (face.size() < 3) continue;
+                auto on = dots();
+                if ((flags & 1) == 0) {
+                    float area = 0.0f;
+                    for (size_t i = 1; i + 1 < on.size(); ++i) {
+                        area += (on[i][0] - on[0][0]) * (on[i + 1][1] - on[0][1]) -
+                                (on[i + 1][0] - on[0][0]) * (on[i][1] - on[0][1]);
+                    }
+                    if (area >= 0.0f) continue;
+                }
+                bool wide = false;
+                for (const auto& p : on) wide = wide || !(std::fabs(p[0]) < 2000.0f && std::fabs(p[1]) < 2000.0f);
+                if (wide) {
+                    face = cut(face, 1, 0, 1, 0);
+                    face = cut(face, -1, 0, width + 1, 0);
+                    face = cut(face, 0, 1, 1, 0);
+                    face = cut(face, 0, -1, height + 1, 0);
+                    if (face.size() < 3) continue;
+                    on = dots();
+                }
+                uint32_t packed = 0;
+                for (uint32_t k = 0; k < 3; ++k) {
+                    float c = static_cast<float>(color >> (16 - 8 * k) & 255) / 255.0f * real(lights + 12 * light + 4 * k);
+                    if (fog > 0.0f) c += (real(block + 76 + 4 * k) - c) * fog;
+                    const float step = std::floor(std::min(std::max(c, 0.0f), 1.0f) * 64.0f + 0.5f);
+                    packed = packed << 8 | (static_cast<uint32_t>(step) * 255 + 63) >> 6;
+                }
+                for (size_t i = 2; i < on.size(); ++i) {
+                    StrataScreenTriangle t{};
+                    const size_t of[3] = {0, i - 1, i};
+                    for (int c = 0; c < 3; ++c) {
+                        t.corner[c].x = static_cast<int16_t>(on[of[c]][0] * 16.0f);
+                        t.corner[c].y = static_cast<int16_t>(on[of[c]][1] * 16.0f);
+                        t.corner[c].color = packed;
+                    }
+                    to->triangle(t);
+                }
+            }
+        }
+    }
+    StrataSceneOutput output() {
+        StrataSceneOutput out{};
+        out.struct_size = sizeof out;
+        out.capacity = static_cast<uint32_t>(memory.size() * 4);
+        out.memory = memory.data();
+        out.ready = [](void* user) { ++static_cast<Chip*>(user)->waits; };
+        out.draw = [](void* user, uint32_t block) { static_cast<Chip*>(user)->draw(block); };
+        out.user = this;
+        return out;
+    }
+};
+
+// The scene's view with the eye turned about the target and moved in or out.
+strata::scene::Scene seenFrom(strata::scene::Scene scene, float turn, float away) {
+    const float x = scene.eye[0] - scene.target[0], z = scene.eye[2] - scene.target[2];
+    const float c = std::cos(turn), s = std::sin(turn);
+    scene.eye[0] = scene.target[0] + (x * c - z * s) * away;
+    scene.eye[2] = scene.target[2] + (x * s + z * c) * away;
+    scene.eye[1] = scene.target[1] + (scene.eye[1] - scene.target[1]) * away;
+    return scene;
+}
+
+Drawn byTriangles(const strata::scene::Scene& scene) {
+    Drawn drawn(scene.width, scene.height);
+    StrataEngine* engine = createSimple(scene.width, scene.height);
+    CHECK(strata_set_triangle_output(engine, &Drawn::output, &drawn) == STRATA_OK);
+    drawScene(engine, scene);
+    strata_destroy(engine);
+    return drawn;
+}
+
+}  // namespace
+
+TEST(simple_scene_output_draws_what_the_triangles_do) {
+    for (const char* name : {"l2_csm_morning", "l2_csm_noon", "l2_csm_dusk", "l2_csm_night"}) {
+        const strata::scene::Scene village =
+            strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/" + name + ".scene");
+        for (const auto& [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
+            const strata::scene::Scene scene = seenFrom(village, turn, away);
+            const Drawn expected = byTriangles(scene);
+            Drawn drawn(scene.width, scene.height);
+            Chip chip;
+            chip.to = &drawn;
+            StrataEngine* engine = createSimple(scene.width, scene.height);
+            const StrataSceneOutput output = chip.output();
+            CHECK(strata_set_scene_output(engine, &output) == STRATA_OK);
+            drawScene(engine, scene);
+            strata_destroy(engine);
+            CHECK(chip.sound && chip.draws == 1);
+            const size_t all = static_cast<size_t>(scene.width) * static_cast<size_t>(scene.height);
+            std::printf("  %s turn %.1f away %.1f: %zu of %zu dots differ, %zu by more than a level\n", name,
+                        static_cast<double>(turn), static_cast<double>(away), drawn.differing(expected), all,
+                        drawn.unlike(expected));
+            CHECK(drawn.differing(expected) * 100 < all * 6);
+            CHECK(drawn.unlike(expected) * 200 < all);
+        }
+    }
+}
+
+// The campfire and two lamps of examples/village-day.
+const StrataPointLight kLamps[3] = {{{-2.0f, 1.6f, 4.5f}, 16.0f, {1.0f, 0.55f, 0.2f}, 6.0f, 0u},
+                                    {{-11.0f, 2.8f, -4.0f}, 10.0f, {1.0f, 0.8f, 0.5f}, 4.0f, 0u},
+                                    {{7.5f, 2.8f, -4.5f}, 10.0f, {1.0f, 0.8f, 0.5f}, 4.0f, 0u}};
+
+TEST(simple_lamps_light_the_same_in_every_output) {
+    const strata::scene::Scene village =
+        strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_night.scene");
+    for (const auto& [turn, away] : {std::pair{0.0f, 1.0f}, {1.3f, 0.5f}, {3.4f, 2.0f}}) {
+        const strata::scene::Scene scene = seenFrom(village, turn, away);
+        const Drawn dark = byTriangles(scene);
+        Drawn lit(scene.width, scene.height), kept(scene.width, scene.height);
+        StrataEngine* engine = createSimple(scene.width, scene.height);
+        CHECK(strata_set_point_lights(engine, kLamps, 3) == STRATA_OK);
+        CHECK(strata_set_triangle_output(engine, &Drawn::output, &lit) == STRATA_OK);
+        drawScene(engine, scene);
+        Chip chip;
+        chip.to = &kept;
+        const StrataSceneOutput output = chip.output();
+        CHECK(strata_set_scene_output(engine, &output) == STRATA_OK);
+        // unlit, then lit: the lights change where the scene stays
+        StrataPointLight out[3] = {kLamps[0], kLamps[1], kLamps[2]};
+        for (StrataPointLight& l : out) l.intensity = 0.0f;
+        CHECK(strata_set_point_lights(engine, out, 3) == STRATA_OK);
+        drawScene(engine, scene);
+        CHECK(chip.sound && kept.unlike(dark) * 200 < static_cast<size_t>(scene.width * scene.height));
+        CHECK(strata_set_point_lights(engine, kLamps, 3) == STRATA_OK);
+        drawScene(engine, scene);
+        const size_t all = static_cast<size_t>(scene.width) * static_cast<size_t>(scene.height);
+        std::printf("  lamps turn %.1f: %zu of %zu dots differ, %zu by more than a level; %zu are lit\n",
+                    static_cast<double>(turn), kept.differing(lit), all, kept.unlike(lit), lit.differing(dark));
+        CHECK(chip.sound);
+        CHECK(kept.unlike(lit) * 200 < all);
+        CHECK(lit.differing(dark) > 200);
+        // something walks into the light and through it
+        strata::scene::Scene walked = scene;
+        StrataRenderItem walker{};
+        walker.kind = STRATA_PRIMITIVE_CAPSULE;
+        walker.scale[0] = walker.scale[1] = walker.scale[2] = 1.0f;
+        walker.color[0] = walker.color[1] = walker.color[2] = 0.9f;
+        walked.items.push_back(walker);
+        for (const float x : {30.0f, 3.0f, 1.0f, -5.0f}) {
+            StrataRenderItem& at = walked.items.back();
+            at.position[0] = x;
+            at.position[1] = 1.0f;
+            at.position[2] = 6.0f;
+            drawScene(engine, walked);
+            StrataEngine* fresh = createSimple(scene.width, scene.height);
+            CHECK(strata_set_point_lights(fresh, kLamps, 3) == STRATA_OK);
+            CHECK(strata_set_triangle_output(fresh, &Drawn::output, &lit) == STRATA_OK);
+            drawScene(fresh, walked);
+            strata_destroy(fresh);
+            CHECK(chip.sound && kept.unlike(lit) * 200 < all);
+        }
+        CHECK(strata_set_point_lights(engine, nullptr, 0) == STRATA_OK);
+        drawScene(engine, scene);
+        CHECK(kept.unlike(dark) * 200 < all);
+        strata_destroy(engine);
+    }
+}
+
+TEST(simple_scene_output_follows_the_eye_and_the_items) {
+    const strata::scene::Scene village =
+        strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_morning.scene");
+    Drawn drawn(village.width, village.height);
+    Chip chip;
+    chip.to = &drawn;
+    StrataEngine* engine = createSimple(village.width, village.height);
+    const StrataSceneOutput output = chip.output();
+    REQUIRE(strata_set_scene_output(engine, &output) == STRATA_OK);
+    const size_t all = static_cast<size_t>(village.width) * static_cast<size_t>(village.height);
+    // round the village a little at a time, then standing still
+    strata::scene::Scene scene = village;
+    for (int frame = 0; frame < 160; ++frame) {
+        scene = seenFrom(village, 0.01f * static_cast<float>(std::min(frame, 100)), 1.0f);
+        std::fill(drawn.words.begin(), drawn.words.end(), 0u);
+        drawScene(engine, scene);
+    }
+    CHECK(chip.sound);
+    CHECK(drawn.unlike(byTriangles(scene)) * 100 < all);
+
+    // one item changes: the picture does too, and the chip is waited for first
+    scene.items.back().color[0] = 1.0f - scene.items.back().color[0];
+    scene.items.back().position[1] += 3.0f;
+    const int waits = chip.waits;
+    std::fill(drawn.words.begin(), drawn.words.end(), 0u);
+    drawScene(engine, scene);
+    CHECK(chip.sound && chip.waits == waits + 2);
+    CHECK(drawn.unlike(byTriangles(scene)) * 100 < all);
+
+    // and one fewer
+    scene.items.pop_back();
+    std::fill(drawn.words.begin(), drawn.words.end(), 0u);
+    drawScene(engine, scene);
+    CHECK(chip.sound);
+    CHECK(drawn.unlike(byTriangles(scene)) * 100 < all);
+
+    // back to the picture, which is as it was without any of this
+    CHECK(strata_set_scene_output(engine, nullptr) == STRATA_OK);
+    drawScene(engine, scene);
+    const uint8_t* picture = nullptr;
+    int32_t width = 0, height = 0, stride = 0;
+    CHECK(strata_get_indexed_picture(engine, &picture, &width, &height, &stride) == STRATA_OK);
+    StrataEngine* fresh = createSimple(scene.width, scene.height);
+    drawScene(fresh, scene);
+    const uint8_t* other = nullptr;
+    CHECK(strata_get_indexed_picture(fresh, &other, &width, &height, &stride) == STRATA_OK);
+    CHECK(std::equal(picture, picture + stride * height, other));
+    strata_destroy(fresh);
+    strata_destroy(engine);
+}
+
+TEST(simple_scene_output_says_when_memory_is_too_small) {
+    const strata::scene::Scene scene =
+        strata::scene::loadScene(std::string(STRATA_SOURCE_DIR) + "/tests/scenes/l2_csm_noon.scene");
+    Drawn drawn(scene.width, scene.height);
+    Chip chip;
+    chip.to = &drawn;
+    StrataEngine* engine = createSimple(scene.width, scene.height);
+    StrataSceneOutput output = chip.output();
+    output.capacity = 4096;
+    CHECK(strata_set_scene_output(engine, &output) == STRATA_OK);
+    const float up[3] = {0, 1, 0};
+    StrataCamera camera{};
+    CHECK(strata_camera_look_at(scene.eye, scene.target, up, scene.fovY, 2.0f, scene.nearPlane, scene.farPlane,
+                                &camera) == STRATA_OK);
+    CHECK(strata_set_camera(engine, &camera) == STRATA_OK);
+    CHECK(strata_begin_frame(engine, &scene.frame) == STRATA_OK);
+    CHECK(strata_submit_primitives(engine, scene.items.data(), static_cast<int32_t>(scene.items.size())) == STRATA_OK);
+    CHECK(strata_end_frame(engine) == STRATA_ERROR_INTERNAL);
+    CHECK(chip.draws == 0);
+    output.struct_size = 1;
+    CHECK(strata_set_scene_output(engine, &output) == STRATA_ERROR_INVALID_ARGUMENT);
     strata_destroy(engine);
 }
 

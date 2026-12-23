@@ -451,6 +451,11 @@ StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutp
     return guard([&] { engine->engine->setTriangleOutput(output, user); });
 }
 
+StrataStatus strata_set_scene_output(StrataEngine* engine, const StrataSceneOutput* output) {
+    if (!engine) return invalid("engine is NULL");
+    return guard([&] { engine->engine->setSceneOutput(output); });
+}
+
 StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels, int32_t* out_width,
                                         int32_t* out_height, int32_t* out_stride_bytes) {
     if (!engine || !out_pixels || !out_width || !out_height || !out_stride_bytes) {

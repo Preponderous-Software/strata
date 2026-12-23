@@ -120,6 +120,14 @@ StrataStatus strata_set_ambient(StrataEngine* engine, const float tint[3], const
     return result(engine, engine->core.setAmbient(tint, lift));
 }
 
+StrataStatus strata_set_point_lights(StrataEngine* engine, const StrataPointLight* lights, int32_t count) {
+    if (!engine) return invalid("engine must not be NULL");
+    if (count < 0 || count > STRATA_MAX_POINT_LIGHTS || (count > 0 && !lights)) {
+        return invalid("count must be 0..STRATA_MAX_POINT_LIGHTS, with lights when it is not 0");
+    }
+    return result(engine, engine->core.setLamps(lights, static_cast<size_t>(count)));
+}
+
 StrataStatus strata_set_sun_intensity(StrataEngine* engine, float intensity, const float tint[3]) {
     if (!engine) return invalid("engine must not be NULL");
     return result(engine, engine->core.setSunIntensity(intensity, tint));
@@ -189,6 +197,11 @@ StrataStatus strata_set_triangle_output(StrataEngine* engine, StrataTriangleOutp
     return STRATA_OK;
 }
 
+StrataStatus strata_set_scene_output(StrataEngine* engine, const StrataSceneOutput* output) {
+    if (!engine) return invalid("engine is NULL");
+    return result(engine, engine->core.setSceneOutput(output));
+}
+
 StrataStatus strata_get_indexed_picture(StrataEngine* engine, const uint8_t** out_pixels, int32_t* out_width,
                                         int32_t* out_height, int32_t* out_stride_bytes) {
     if (!engine || !out_pixels || !out_width || !out_height || !out_stride_bytes) {
@@ -225,7 +238,6 @@ StrataStatus strata_push_event(StrataEngine*, const StrataEvent*) { return unsup
 StrataStatus strata_frame_seconds(StrataEngine*, double*) { return unsupported(); }
 int32_t strata_is_driven(const StrataEngine*) { return 0; }
 StrataStatus strata_solar_position(double, double, double, StrataSolarPosition*) { return unsupported(); }
-StrataStatus strata_set_point_lights(StrataEngine* engine, const StrataPointLight*, int32_t count) { return nothing(engine, count > 0); }
 StrataStatus strata_set_spot_lights(StrataEngine* engine, const StrataSpotLight*, int32_t count) { return nothing(engine, count > 0); }
 StrataStatus strata_set_light_culling(StrataEngine* engine, int32_t mode) { return nothing(engine, mode != STRATA_LIGHT_CULLING_NONE); }
 StrataStatus strata_set_overlay_order(StrataEngine*, int32_t) { return unsupported(); }

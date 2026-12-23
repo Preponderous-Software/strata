@@ -17,6 +17,7 @@
 
 #include "render/frustum.hpp"
 #include "render/simple/fill.hpp"
+#include "render/simple/retained.hpp"
 #include "render/sun.hpp"
 #include "strata/strata.h"
 
@@ -24,6 +25,7 @@ namespace strata::render::simple {
 
 class Core {
 public:
+    static constexpr int kPoolRings = 6, kPoolSides = 12;
     Core();
 
     // Every call that can fail returns a status; error() then says why.
@@ -40,6 +42,9 @@ public:
     StrataStatus setTarget(uint8_t* pixels, size_t capacity, int stride);
     // Hands every frame to the host as triangles instead of drawing it.
     void setTriangleOutput(StrataTriangleOutput output, void* user) { canvas_.setOutput(output, user); }
+    // Keeps the scene in the host's memory and hands frames over as what
+    // changed (retained.cpp); nullptr goes back.
+    StrataStatus setSceneOutput(const StrataSceneOutput* output);
     // The picture and its stride in bytes, width() x height() dots.
     const uint8_t* picture() const { return host_ ? host_ : own_; }
     int stride() const { return stride_; }
@@ -49,6 +54,9 @@ public:
     StrataStatus setSunDirection(const float* toSun);
     StrataStatus setAmbient(const float* tint, const float* lift);
     StrataStatus setSunIntensity(float intensity, const float* tint);
+
+    // Point lights, checked first; their shadow flag draws no shadows.
+    StrataStatus setLamps(const StrataPointLight* lamps, size_t count);
 
     StrataStatus beginFrame(const StrataFrameDesc& desc);
     StrataStatus submit(const StrataRenderItem* items, size_t count);
@@ -110,6 +118,74 @@ private:
     void drawShadows();
     void drawShadow(const glm::vec2* outline, int n, const glm::vec3& shadowed);
     void drawObjects();
+    // The painter's order: each object waits for those that must be drawn
+    // before it among the ones whose screen bounds come within pad of its own.
+    void sortAcross();
+    int link(int i, float pad);  // returns the pairs looked at
+    void startOrder();
+    int takeNext(int& left);     // -1 when the next pop was one already taken
+    void release(int next);
+    static Box boxOf(const StrataRenderItem& item);
+    static bool flat(const StrataRenderItem& item, const Box& box);
+    bool isGround(const StrataRenderItem& item, const Box& box) const {
+        return hasGround_ && flat(item, box) && box.max.y <= groundY_ + 0.3f;
+    }
+    void findGround();
+    // The object's screen bounds; false when nothing of it can show.
+    bool bound(Object& object, float margin) const;
+
+    // The sun's shadows.
+    bool shadowsNow() const;
+    bool casts(const StrataRenderItem& item) const;
+    int shadowOutline(const StrataRenderItem& item, const glm::vec3* circle, glm::vec2* outline) const;
+    void shadowCircle(glm::vec3* circle) const;
+    // The part of the outline that lies on the box: its corners, in out.
+    int onGround(const Box& box, const glm::vec2* outline, int size, const glm::vec2& lo, const glm::vec2& hi,
+                 glm::vec2* out) const;
+
+    // The lamps (lamps.cpp).
+    bool nearLamp(const Box& box) const;
+    static float lampOn(const StrataPointLight& lamp, const Box& box, const glm::vec3& middle,
+                        const glm::vec3& normal);
+    // What all of them add to it.
+    glm::vec3 lampsOn(const Box& box, const glm::vec3& middle, const glm::vec3& normal) const;
+    float poolRadius(const StrataPointLight& lamp) const;  // 0 for none
+    void poolRing(const StrataPointLight& lamp, int ring, glm::vec2* outline) const;
+    glm::vec3 poolLight(const StrataPointLight& lamp, int ring) const;
+    void drawPools();
+    // The middle of a mesh's face, of an item with this centre and scale.
+    static glm::vec3 middleOf(const Mesh& mesh, const MeshFace& face, const glm::vec3& centre, const glm::vec3& scale);
+
+    // The retained scene (retained.cpp).
+    StrataStatus sceneFrame();
+    static bool sceneSame(const StrataRenderItem& a, const StrataRenderItem& b) {
+        static_assert(sizeof(StrataRenderItem) == 44);
+        const Word* x = reinterpret_cast<const Word*>(&a);
+        const Word* y = reinterpret_cast<const Word*>(&b);
+        return ((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3]) | (x[4] ^ y[4]) | (x[5] ^ y[5]) |
+                (x[6] ^ y[6]) | (x[7] ^ y[7]) | (x[8] ^ y[8]) | (x[9] ^ y[9]) | (x[10] ^ y[10])) == 0;
+    }
+    bool sceneLayout();
+    bool sceneRebuild();
+    bool sceneChanges();
+    uint32_t sceneAlloc(uint32_t bytes);
+    bool sceneShape(uint32_t index, int shape);
+    void sceneLights();
+    // The mesh of an item's level of detail and its number among all; null for its box.
+    const Mesh* sceneMesh(const StrataRenderItem& item, int shape, int& which) const;
+    void sceneLampRoom();
+    void sceneLampShare(uint32_t index, int shape);
+    void sceneLampLights();
+    bool scenePools();
+    void sceneSky();
+    int skyRows() const;  // down to here the sky may show
+    void sceneOrder();
+    void sceneOrderStep(int budget);
+    bool sceneShadow(uint32_t index, const glm::vec3* circle);
+    void sceneShadows();
+    void sceneShadowEntry(uint32_t index);
+    void scenePack();
+    void sceneWrite();
     void drawItem(const StrataRenderItem& item, const Object& object);
     void drawCube(const StrataRenderItem& item, const Box& box, bool ground);
     void drawMesh(const StrataRenderItem& item, Mesh& mesh);
@@ -143,6 +219,7 @@ private:
     bool hasSunDirection_ = false;
     glm::vec3 sunDirection_{0, 1, 0};
     LightLevels levels_{};
+    std::vector<StrataPointLight> lamps_;
     StrataFrameDesc frame_{};
     bool frameOpen_ = false;
     StrataFrameStats stats_{};
@@ -173,11 +250,23 @@ private:
     float floor_ = -1e30f;
 
     Mesh cylinder_, capsule_[3], sphere_[3];
+    uint32_t meshLights_[8] = {};  // in a scene: where the lights of each start, and their end
+    // Kept from frame to frame: an item that is the one already there is not
+    // taken again.
     std::vector<StrataRenderItem> items_;
+    size_t submitted_ = 0;
+    bool itemsChanged_ = true;
+    bool handedOver_ = false;  // submit was called in this frame
+    // What the sky was last worked out from.
+    StrataLighting skyFrom_{};
+    LightLevels skyLevels_{};
+    glm::vec3 skySun_{0.0f};
+    bool skyKnown_ = false;
     std::vector<Ground> ground_;
     std::vector<Object> objects_;
     std::vector<Edge> edges_;
     std::vector<int> byX_, ready_;
+    RetainedScene scene_;
 };
 
 }  // namespace strata::render::simple

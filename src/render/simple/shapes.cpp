@@ -10,10 +10,6 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
-// The cube's corners are numbered by bits: 1 = +x, 2 = +y, 4 = +z.
-constexpr uint8_t kCubeFaces[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
-                                      {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
-
 }  // namespace
 
 void Core::buildMeshes() {
@@ -97,6 +93,9 @@ void Core::buildMeshes() {
         }
         build(capsule_[lod], rings, count, sectors[lod], false);
     }
+    const Mesh* all[7] = {&cylinder_, &capsule_[0], &capsule_[1], &capsule_[2], &sphere_[0], &sphere_[1], &sphere_[2]};
+    meshLights_[0] = 6;  // after the box's
+    for (int m = 0; m < 7; ++m) meshLights_[m + 1] = meshLights_[m] + static_cast<uint32_t>(all[m]->faces.size());
 }
 
 void Core::drawCube(const StrataRenderItem& item, const Box& box, bool ground) {
@@ -113,6 +112,7 @@ void Core::drawCube(const StrataRenderItem& item, const Box& box, bool ground) {
     const bool perspective = camera_.projection[11] != 0.0f;
     float xs[8], ys[8];
     const bool front = project(corner, 8, xs, ys);
+    const bool lamps = !ground && nearLamp(box);
     for (int f = 0; f < 6; ++f) {
         const int axis = f >> 1;
         const float side = (f & 1) != 0 ? 1.0f : -1.0f;
@@ -123,7 +123,14 @@ void Core::drawCube(const StrataRenderItem& item, const Box& box, bool ground) {
             (side > 0.0f ? box.max[axis] < tiles_.max[axis] - 0.01f : box.min[axis] > tiles_.min[axis] + 0.01f)) {
             continue;  // against another tile
         }
-        const Pattern pattern = shade(color, axisLight_[f], fog);
+        glm::vec3 light = axisLight_[f];
+        if (lamps) {
+            glm::vec3 middle = centre, normal(0.0f);
+            middle[axis] += side * half[axis];
+            normal[axis] = side;
+            light += lampsOn(box, middle, normal);
+        }
+        const Pattern pattern = shade(color, light, fog);
         const uint8_t* at = kCubeFaces[f];
         if (front) {
             const float fx[4] = {xs[at[0]], xs[at[1]], xs[at[2]], xs[at[3]]};
@@ -134,6 +141,15 @@ void Core::drawCube(const StrataRenderItem& item, const Box& box, bool ground) {
             polygon(face, 4, pattern, false);
         }
     }
+}
+
+glm::vec3 Core::middleOf(const Mesh& mesh, const MeshFace& face, const glm::vec3& centre, const glm::vec3& scale) {
+    glm::vec3 sum(0.0f);
+    for (int i = 0; i < face.count; ++i) {
+        const MeshVertex& v = mesh.vertices[face.index[i]];
+        sum += glm::vec3(v.x, v.y + v.cap, v.z);
+    }
+    return centre + sum * scale / static_cast<float>(face.count);
 }
 
 void Core::drawMesh(const StrataRenderItem& item, Mesh& mesh) {
@@ -155,12 +171,19 @@ void Core::drawMesh(const StrataRenderItem& item, Mesh& mesh) {
     const float fog = fogAmount(centre);
     float xs[kMaxMeshVertices], ys[kMaxMeshVertices];
     const bool front = project(clips, static_cast<int>(mesh.vertices.size()), xs, ys);
+    const Box box = boxOf(item);
+    const bool lamps = nearLamp(box);
+    auto lightOf = [&](size_t f) {
+        if (!lamps) return mesh.light[f];
+        const MeshFace& face = mesh.faces[f];
+        return mesh.light[f] + lampsOn(box, middleOf(mesh, face, centre, scale), face.normal);
+    };
     for (size_t f = 0; f < mesh.faces.size(); ++f) {
         const MeshFace& face = mesh.faces[f];
         if (!front) {
             glm::vec3 corners[8];
             for (int i = 0; i < face.count; ++i) corners[i] = clips[face.index[i]];
-            polygon(corners, face.count, shade(color, mesh.light[f], fog), true);
+            polygon(corners, face.count, shade(color, lightOf(f), fog), true);
             continue;
         }
         float fx[8], fy[8];
@@ -174,7 +197,7 @@ void Core::drawMesh(const StrataRenderItem& item, Mesh& mesh) {
                                ? (fx[2] - fx[0]) * (fy[3] - fy[1]) - (fx[3] - fx[1]) * (fy[2] - fy[0])
                                : (fx[2] - fx[0]) * (fy[4] - fy[0]) - (fx[4] - fx[0]) * (fy[2] - fy[0]);
         if (area >= 0.0f) continue;
-        canvas_.fillConvex(fx, fy, face.count, shade(color, mesh.light[f], fog));
+        canvas_.fillConvex(fx, fy, face.count, shade(color, lightOf(f), fog));
     }
 }
 
