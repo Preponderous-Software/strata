@@ -1,6 +1,7 @@
 name: P32
-# What Ember's system disk takes from Strata (Preponderous-Software/p32-core, crates/ember-disk/big/): the village
-# example built for the P32 (strata.img) and the scene it reads (village.scene, tests/scenes/_village_items.scene).
+# The scene that the village example for the P32 reads, and which its system disk carries as village.scene. The
+# example itself (examples/village-day-simple/p32) is built and played by the CI of the P32's translator, which is
+# private: this public repository holds no keys to it.
 
 on:
   push:
@@ -15,10 +16,6 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-  CARGO_TERM_COLOR: always
 
 jobs:
   village-scene:
@@ -36,99 +33,3 @@ jobs:
         with:
           name: village-scene
           path: out/village.scene
-
-  strata-img:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: strata
-      # The translator and the emulator are in private repositories, so the image is built only where the two
-      # read-only deploy keys are given: never for a pull request from a fork, which gets no secrets.
-      - name: The deploy keys for the private repositories
-        id: keys
-        env:
-          P32_CORE_KEY: ${{ secrets.P32_CORE_KEY }}
-          P32_CXX_KEY: ${{ secrets.P32_CXX_KEY }}
-          FORK: ${{ github.event.pull_request.head.repo.fork }}
-        run: |
-          if [ "$FORK" = true ]; then
-            echo "::notice::strata.img is not built for a pull request from a fork: it needs keys to private repositories."
-            echo "have=no" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$P32_CORE_KEY" ] || [ -z "$P32_CXX_KEY" ]; then
-            echo "::warning::strata.img was NOT built. It needs two secrets: P32_CORE_KEY, the private half of a read-only deploy key on Preponderous-Software/p32-core (the emulator that plays the image), and P32_CXX_KEY, the same on Preponderous-Software/p32-cxx (the translator that builds it). Add them under Settings > Secrets and variables > Actions."
-            echo "have=no" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "have=yes" >> "$GITHUB_OUTPUT"
-      - if: steps.keys.outputs.have == 'yes'
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: |
-            ${{ secrets.P32_CORE_KEY }}
-            ${{ secrets.P32_CXX_KEY }}
-      - name: p32-cxx and GLM at the commits versions.txt names
-        if: steps.keys.outputs.have == 'yes'
-        id: pins
-        run: |
-          pin() { awk -v n="$1" '$1==n{print $2}' strata/examples/village-day-simple/p32/versions.txt; }
-          git clone -q git@github.com:Preponderous-Software/p32-cxx.git p32-cxx
-          git -C p32-cxx checkout -q "$(pin p32-cxx)"
-          git clone -q https://github.com/g-truc/glm glm
-          git -C glm checkout -q "$(pin glm)"
-          echo "emsdk=$(pin emsdk)" >> "$GITHUB_OUTPUT"
-      - if: steps.keys.outputs.have == 'yes'
-        uses: dtolnay/rust-toolchain@stable
-      - if: steps.keys.outputs.have == 'yes'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            p32-cxx
-            p32-cxx/cxxc/tools/run
-      - if: steps.keys.outputs.have == 'yes'
-        uses: mymindstorm/setup-emsdk@v14
-        with:
-          version: ${{ steps.pins.outputs.emsdk }}
-      - name: emscripten's libraries that p32-cxx's build.sh links
-        if: steps.keys.outputs.have == 'yes'
-        run: |
-          embuilder build crt1 libc libc++-noexcept libc++abi-noexcept libdlmalloc libstandalonewasm-nocatch libstubs libsockets
-          # compiler-rt's builtins: the target's name changed between emscripten versions
-          embuilder build libclang_rt.builtins || embuilder build libcompiler_rt
-      - name: Build the image
-        if: steps.keys.outputs.have == 'yes'
-        run: |
-          mkdir -p out
-          GLM=$GITHUB_WORKSPACE/glm sh strata/examples/village-day-simple/p32/build.sh "$GITHUB_WORKSPACE/out/strata" "$GITHUB_WORKSPACE/p32-cxx"
-          ls -l out/strata.img
-          echo "SHA-256 of strata.img (compare crates/ember-disk/MANIFEST.md in p32-core): $(sha256sum out/strata.img | cut -d' ' -f1)"
-      - name: Play it on the emulator with the village on the disk, and take a picture
-        if: steps.keys.outputs.have == 'yes'
-        run: |
-          cargo build --release --locked --manifest-path p32-cxx/cxxc/tools/run/Cargo.toml
-          p32-cxx/cxxc/tools/run/target/release/cxx-run big:strata:out/strata.img \
-            put:strata/tests/scenes/_village_items.scene:/lib/village.scene 'type:strata|' ms:12000 pic:out/a.ppm say | tail -20
-          [ -s out/a.ppm ] || { echo "::error::The village ran but drew no picture"; exit 1; }
-          # the P32 draws from a palette: a loading screen has 7 colours, a drawn scene 20 or more
-          python3 - out/a.ppm 16 <<'PY'
-          import re, sys
-          data = open(sys.argv[1], "rb").read()
-          head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
-          w, h = int(head[1]), int(head[2])
-          pixels = data[head.end():head.end() + w * h * 3]
-          colours = len({pixels[i:i + 3] for i in range(0, len(pixels), 3)})
-          print(f"{w}x{h}, {colours} colours")
-          if colours < int(sys.argv[2]):
-              print(f"::error::After 12 seconds the picture has only {colours} colours: the village was never drawn")
-              raise SystemExit(1)
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.keys.outputs.have == 'yes'
-        with:
-          name: strata
-          path: |
-            out/strata.img
-            out/a.ppm
