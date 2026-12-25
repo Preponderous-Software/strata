@@ -1,5 +1,0 @@
-What strata.img (this example for the P32) is built from, besides this repository. CI builds exactly these.
-
-p32-cxx 9a5497f935dab69164755bb822879c49df28cc0f (the translator, and cxx-run, which plays the image)
-glm 8d1fd52e5ab5590e2c81768ace50c72bae28f2ed (1.0.3)
-emsdk 7.0.5
