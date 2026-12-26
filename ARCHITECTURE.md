@@ -63,7 +63,10 @@ Emscripten builds always use GLES 3.0.
   spot lights, an orthographic camera and a tonemapped sRGB output; 1.21:
   clustered light culling; 1.22: instanced meshes; 1.23: `shadow_distance` 0
   fits the shadows to the view; 1.24: the overlay draw order; 1.25: world
-  text that terrain and meshes hide, `STRATA_TEXT_DEPTH_TEST`).
+  text that terrain and meshes hide, `STRATA_TEXT_DEPTH_TEST`; 1.26: a host's
+  framebuffer and depth convention; 1.27: screen-space post effects; 1.28: the
+  renderer without shaders; 1.29 to 1.31: its scene kept, lit and placed by the
+  host's chip).
 - **Layouts are checkable.** `strata_struct_size(id)` and
   `strata_struct_field_offset(id, field)` report every boundary struct. The C++
   unit tests `static_assert` the layouts. The C# tests
