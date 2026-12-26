@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
+A renderer that needs no graphics card (ABI 1.28 to 1.31), screen-space bloom,
+ambient occlusion and vignette (ABI 1.27), drawing inside another engine's
+frame (ABI 1.26) and frustum culling (no ABI change). The ABI additions are
+compatible: `STRATA_ABI_VERSION` stays 1.
+
 Placing and lighting on the host's chip, and a second core (ABI 1.31, compatible).
 
 - `strata_set_scene_placement`, off by default: for a chip that also places
